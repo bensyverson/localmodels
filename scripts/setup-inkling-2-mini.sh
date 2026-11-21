@@ -1,210 +1,120 @@
 #!/usr/bin/env bash
-# Sets up Inkling 2 Mini for OpenCode on an Apple Silicon Mac:
-# builds a patched llama.cpp, downloads Unsloth's GGUF, re-quantizes its NVFP4
-# experts to Q4_K with an importance matrix (Metal can't run NVFP4), points the
-# serve script at the result and adds a local provider to OpenCode.
+# Sets up Inkling 2 Mini for OpenCode on an Apple Silicon Mac using Unsloth's
+# prebuilt llama.cpp, which runs Unsloth's GGUF (original NVFP4 experts) on the
+# GPU. Downloads a pinned, checksum-verified runtime and the model, links the
+# serve script and adds a local provider to OpenCode.
 #
 # Usage: scripts/setup-inkling-2-mini.sh [step ...]
-#   Steps: check build download quantize serve opencode verify clean
-#          evaluate bench      (optional, not part of "all")
-#   No step, or "all", runs: check build download quantize serve opencode verify clean
+#   Steps: check runtime download serve opencode verify
+#          bench      (optional, not part of "all")
+#   No step, or "all", runs: check runtime download serve opencode verify
 #
-# Every step is idempotent; FORCE=1 redoes finished work. Paths and knobs are
-# env vars (see the Config block). Background and measurements:
-# project/2026-11-20-inkling-2-mini-on-apple-silicon.md
+# Steps are idempotent; FORCE=1 redoes finished work. Paths and knobs are env
+# vars (see Config). To build everything from source instead, without
+# third-party binaries: scripts/setup-inkling-2-mini-from-source.sh.
+# Background and measurements: project/2026-11-20-inkling-2-mini-on-apple-silicon.md
 
 set -euo pipefail
 
 # --- Config ------------------------------------------------------------------
 
 REPO_ROOT=$(cd "$(dirname "$0")/.." && pwd)
-LLAMA_DIR=${LLAMA_DIR:-$HOME/git/llama.cpp-pr32695}
 MODELS_DIR=${MODELS_DIR:-$HOME/models/Inkling-2-Mini}
+RUNTIMES_DIR=${RUNTIMES_DIR:-$HOME/models/runtimes}
 OPENCODE_CONFIG=${OPENCODE_CONFIG:-$HOME/.config/opencode/opencode.json}
-CTX=${CTX:-262144}           # must match the serve script's CTX
+CTX=${CTX:-262144} # must match the serve script's CTX
 PORT=${PORT:-8080}
 FORCE=${FORCE:-0}
-KEEP_INTERMEDIATE=${KEEP_INTERMEDIATE:-0}
 BENCH_DEPTHS=${BENCH_DEPTHS:-0,16384}
 
-# Pinned inputs. Upstream master can't load Unsloth's GGUF (different loop
-# metadata and tensor layout), so we build the looped-architecture PR and add
-# the expert-scale fix that landed on master after the PR branched.
-LLAMA_REPO=https://github.com/ggml-org/llama.cpp.git
-LOOP_PR=32695
-LOOP_PR_COMMIT=6196d9802e0757a5218f16f91d9a6830793ba800 # "register the looped Inkling 2 architecture separately"
-SCALES_COMMIT=a1f4222608594c57202fdaa6a45dca1ef05abc62  # #32657 "load ffn_gate_up_exps scales"
-CORPUS_REF=29b52d398b294509746ec0a3f28948a3107c0213     # master commit the calibration/eval text comes from
+# Pinned runtime: the first Unsloth release with the Metal NVFP4 kernels
+# (unslothai#330) and chunked Inkling attention (unslothai#385, #386). The fork
+# ships several releases a day; bump the pin deliberately and re-run bench.
+RUNTIME_REPO=unslothai/llama.cpp
+RUNTIME_TAG=b12588-mix-c0c3de8
+RUNTIME_ASSET=llama-$RUNTIME_TAG-bin-macos-arm64.tar.gz
+RUNTIME_SHA256=229def18e27ed740ec4f3a6508f084b25630e08d8a87ada40b00622fc496ceb8
 HF_REPO=unsloth/Inkling-2-Mini-GGUF
-HF_FILE=Inkling-2-Mini-UD-Q4_K_XL.gguf
+HF_FILE=Inkling-2-Mini-UD-Q4_K_XL.gguf # root layout, which needs Unsloth's runtime
 
-SRC_MODEL=$MODELS_DIR/src/$HF_FILE
-Q8_MODEL=$MODELS_DIR/work/Inkling-2-Mini-experts-Q8_0.gguf
-IMATRIX=$MODELS_DIR/imatrix-inkling2mini.gguf
-FINAL_MODEL=$MODELS_DIR/Inkling-2-Mini-experts-Q4_K-imat.gguf
+RUNTIME_DIR=$RUNTIMES_DIR/unsloth-llama.cpp-$RUNTIME_TAG
+RUNTIME_LINK=$RUNTIMES_DIR/unsloth-llama.cpp # what the serve script uses
+MODEL=$MODELS_DIR/$HF_FILE
 SERVE_SCRIPT=$REPO_ROOT/scripts/serve-inkling-2-mini.sh
-BIN=$LLAMA_DIR/build/bin
-
-# llama-quantize's base type (Q8_0 below) re-quantizes every eligible tensor,
-# including small ones Unsloth deliberately left at higher precision: the loop
-# controls (F32; upstream excludes "loop_" from quantization, but the PR branch
-# predates that) and the attention sink / conv projections (BF16). Together they
-# are ~118 MB, so pinning them costs nothing. Check with scripts/gguf-inspect.py.
-KEEP_ORIGINAL_TYPES=(
-  --tensor-type 'loop_=f32'
-  --tensor-type 'attn_sink_proj=bf16'
-  --tensor-type 'conv_proj=bf16'
-)
 
 # --- Helpers -----------------------------------------------------------------
 
 log() { printf '\n==> %s\n' "$*"; }
 die() { printf 'error: %s\n' "$*" >&2; exit 1; }
 need() { command -v "$1" >/dev/null 2>&1 || die "missing $1 ($2)"; }
-done_already() { [ "$FORCE" != 1 ] && [ -s "$1" ]; }
 
-# Everything a generated file depends on. A file whose <file>.recipe stamp
-# differs was built some other way and is rebuilt, never trusted. Bump
-# RECIPE_VERSION when changing how files are generated in a way the pins
-# below don't capture.
-RECIPE_VERSION=2
-recipe() {
-  printf '%s\n' "version=$RECIPE_VERSION" "llama=$LOOP_PR_COMMIT+$SCALES_COMMIT" \
-    "corpus=$CORPUS_REF" "source=$HF_REPO/$HF_FILE" "keep=${KEEP_ORIGINAL_TYPES[*]}" \
-    "experts=q4_k via imatrix from q8_0"
+# Waits for exit, not just the signal, so the next GPU-heavy step sees it gone.
+stop_server() {
+  kill "$1" 2>/dev/null || true
+  wait "$1" 2>/dev/null || true
 }
-fresh() { [ "$FORCE" != 1 ] && [ -s "$1" ] && [ "$(cat "$1.recipe" 2>/dev/null)" = "$(recipe)" ]; }
 
-# Tools write to partial "$1"; finish moves it into place and stamps it, so an
-# interrupted run never leaves a file that looks finished. The extension is
-# kept because llama-imatrix picks its output format from it.
-partial() { printf '%s.partial.%s' "${1%.*}" "${1##*.}"; }
-finish() { mv "$(partial "$1")" "$1" && recipe >"$1.recipe"; }
-
-# GPU-heavy steps OOM if the server is also holding ~33 GB of Metal memory.
 require_no_server() {
   if pgrep -f 'llama-server' >/dev/null; then
     die "a llama-server is running; stop it first (pkill -f llama-server)"
   fi
 }
 
-# Waits for exit, not just the signal: the next GPU step checks for a server.
-stop_server() {
-  kill "$1" 2>/dev/null || true
-  wait "$1" 2>/dev/null || true
-}
-
-# Prints a file from llama.cpp at CORPUS_REF.
-corpus_file() { git -C "$LLAMA_DIR" show "$CORPUS_REF:$1"; }
-
-# Text the importance matrix is computed on: llama.cpp docs, C++, Python and
-# JS/TS, chosen to not overlap with eval_corpus. Pipes end in head -c, so
-# pipefail is off here (the writer gets SIGPIPE by design).
-calib_corpus() (
-  set +o pipefail
-  docs=$(git -C "$LLAMA_DIR" ls-tree -r --name-only "$CORPUS_REF" docs |
-    grep -E '^docs/[^/]+\.md$|^docs/[^/]+/[^/]+\.md$' |
-    grep -v -E '^docs/(build|function-calling)\.md$' | LC_ALL=C sort)
-  web=$(git -C "$LLAMA_DIR" ls-tree -r --name-only "$CORPUS_REF" tools/server |
-    grep -E '\.(ts|js)$' | LC_ALL=C sort | head -20)
-  for f in $docs; do corpus_file "$f"; echo; done | head -c 70000; echo
-  corpus_file src/llama-context.cpp | head -c 25000; echo
-  corpus_file src/llama-vocab.cpp | head -c 15000; echo
-  { corpus_file gguf-py/gguf/gguf_reader.py; corpus_file gguf-py/gguf/vocab.py; } | head -c 25000; echo
-  for f in $web; do corpus_file "$f"; done | head -c 15000
-)
-
-# Text drift is measured on: prose (docs) and code (C++, Python).
-eval_corpus() (
-  set +o pipefail
-  for f in README.md docs/build.md docs/function-calling.md; do corpus_file "$f"; done | head -c 34000; echo
-  corpus_file src/llama-model.cpp | head -c 15000; echo
-  corpus_file convert_hf_to_gguf.py | head -c 15000
-)
-
 # --- Steps -------------------------------------------------------------------
 
 step_check() {
   log "Checking prerequisites"
   [ "$(uname -s)" = Darwin ] && [ "$(uname -m)" = arm64 ] || die "this targets Apple Silicon macOS"
-  need git "xcode-select --install"
-  need cmake "brew install cmake"
+  need curl "ships with macOS"
+  need shasum "ships with macOS"
   need uvx "brew install uv"
   need python3 "brew install python"
-  need curl "ships with macOS"
   command -v opencode >/dev/null || echo "note: opencode not found (brew install opencode); the config is written anyway"
   local mem_gb=$(($(sysctl -n hw.memsize) / 1024 / 1024 / 1024))
   echo "memory: ${mem_gb} GB"
   [ "$mem_gb" -ge 48 ] || echo "warning: defaults were sized on a 48 GB Mac; lower CTX (e.g. CTX=131072) on smaller machines"
 }
 
-step_build() {
-  log "Building llama.cpp (PR #$LOOP_PR + #32657) in $LLAMA_DIR"
-  if ! git -C "$LLAMA_DIR" rev-parse --git-dir >/dev/null 2>&1; then
-    git clone --filter=blob:none "$LLAMA_REPO" "$LLAMA_DIR"
-  fi
-  git -C "$LLAMA_DIR" cat-file -e "$CORPUS_REF^{commit}" 2>/dev/null ||
-    git -C "$LLAMA_DIR" fetch origin master
-  if git -C "$LLAMA_DIR" merge-base --is-ancestor "$LOOP_PR_COMMIT" HEAD 2>/dev/null &&
-    git -C "$LLAMA_DIR" log --format=%s "$LOOP_PR_COMMIT..HEAD" | grep -q '(#32657)'; then
-    echo "already on the patched branch: $(git -C "$LLAMA_DIR" log -1 --format='%h %s')"
+step_runtime() {
+  log "Installing Unsloth llama.cpp $RUNTIME_TAG into $RUNTIME_DIR"
+  if [ "$FORCE" != 1 ] && [ -x "$RUNTIME_DIR/llama-server" ] &&
+    [ "$(cat "$RUNTIME_DIR/.sha256" 2>/dev/null)" = "$RUNTIME_SHA256" ]; then
+    echo "have $RUNTIME_DIR"
   else
-    git -C "$LLAMA_DIR" cat-file -e "$LOOP_PR_COMMIT^{commit}" 2>/dev/null ||
-      git -C "$LLAMA_DIR" fetch origin "pull/$LOOP_PR/head"
-    git -C "$LLAMA_DIR" cat-file -e "$LOOP_PR_COMMIT^{commit}" 2>/dev/null ||
-      die "PR commit $LOOP_PR_COMMIT is gone (force-pushed?); check whether #$LOOP_PR merged and update the pins"
-    git -C "$LLAMA_DIR" checkout -B inkling2-local "$LOOP_PR_COMMIT"
-    git -C "$LLAMA_DIR" -c user.name=local -c user.email=local@localhost cherry-pick "$SCALES_COMMIT"
+    mkdir -p "$RUNTIMES_DIR"
+    local tmp
+    tmp=$(mktemp -d "$RUNTIMES_DIR/.download.XXXXXX")
+    curl -fsSL -o "$tmp/$RUNTIME_ASSET" \
+      "https://github.com/$RUNTIME_REPO/releases/download/$RUNTIME_TAG/$RUNTIME_ASSET"
+    local got
+    got=$(shasum -a 256 "$tmp/$RUNTIME_ASSET" | awk '{print $1}')
+    if [ "$got" != "$RUNTIME_SHA256" ]; then
+      rm -rf "$tmp"
+      die "checksum mismatch for $RUNTIME_ASSET: got $got"
+    fi
+    mkdir "$tmp/x"
+    tar -xzf "$tmp/$RUNTIME_ASSET" -C "$tmp/x"
+    # The archive holds one llama-<build>/ folder with the binaries and dylibs.
+    local inner
+    inner=$(find "$tmp/x" -name llama-server -type f -maxdepth 2 | head -1)
+    [ -n "$inner" ] || { rm -rf "$tmp"; die "no llama-server in $RUNTIME_ASSET"; }
+    echo "$RUNTIME_SHA256" >"$(dirname "$inner")/.sha256"
+    rm -rf "$RUNTIME_DIR"
+    mv "$(dirname "$inner")" "$RUNTIME_DIR"
+    rm -rf "$tmp"
   fi
-  cmake -S "$LLAMA_DIR" -B "$LLAMA_DIR/build" -DCMAKE_BUILD_TYPE=Release >/dev/null
-  cmake --build "$LLAMA_DIR/build" -j --config Release \
-    --target llama-server llama-cli llama-quantize llama-imatrix llama-perplexity llama-bench
+  ln -sfn "$RUNTIME_DIR" "$RUNTIME_LINK"
+  "$RUNTIME_LINK/llama-server" --version 2>&1 | grep -E '^version|built with'
 }
 
 step_download() {
   log "Downloading $HF_REPO/$HF_FILE"
-  if done_already "$SRC_MODEL"; then echo "have $SRC_MODEL"; return; fi
-  # "all" deletes the source when done; don't fetch it again just to skip quantize.
-  if [ "$ALL_MODE" = 1 ] && fresh "$FINAL_MODEL"; then
-    echo "skipping: $FINAL_MODEL is current (run the download step explicitly to fetch the source)"
-    return
-  fi
-  mkdir -p "$MODELS_DIR/src"
-  uvx --from 'huggingface_hub[hf_xet]' hf download "$HF_REPO" "$HF_FILE" --local-dir "$MODELS_DIR/src"
-  rm -rf "$MODELS_DIR/src/.cache"
-}
-
-step_quantize() {
-  log "Quantizing experts to Q4_K with an importance matrix"
-  if fresh "$FINAL_MODEL"; then echo "have $FINAL_MODEL"; return; fi
-  [ -s "$FINAL_MODEL" ] && [ "$FORCE" != 1 ] && echo "rebuilding $FINAL_MODEL: its recipe stamp is missing or different"
-  require_no_server
-  [ -s "$SRC_MODEL" ] || die "missing $SRC_MODEL; run the download step"
-  mkdir -p "$MODELS_DIR/work" "$MODELS_DIR/logs"
-
-  # The importance matrix is measured on a near-lossless copy that runs on the
-  # GPU: the same file with the NVFP4 experts expanded to Q8_0.
-  if ! fresh "$Q8_MODEL"; then
-    "$BIN/llama-quantize" --allow-requantize "${KEEP_ORIGINAL_TYPES[@]}" \
-      --tensor-type ffn_down_exps=q8_0 --tensor-type ffn_gate_up_exps=q8_0 \
-      "$SRC_MODEL" "$(partial "$Q8_MODEL")" Q8_0 >"$MODELS_DIR/logs/quantize-q8.log" 2>&1
-    finish "$Q8_MODEL"
-  fi
-  if ! fresh "$IMATRIX"; then
-    calib_corpus >"$MODELS_DIR/work/calib.txt"
-    echo "calibration text: $(wc -c <"$MODELS_DIR/work/calib.txt") bytes"
-    "$BIN/llama-imatrix" -m "$Q8_MODEL" -f "$MODELS_DIR/work/calib.txt" -o "$(partial "$IMATRIX")" \
-      -c 1024 -ngl 99 >"$MODELS_DIR/logs/imatrix.log" 2>&1
-    finish "$IMATRIX"
-  fi
-  # Quantize from the original NVFP4 weights, not the Q8_0 copy, to round once.
-  # ffn_down_exps rows are 1152 wide, not a multiple of Q4_K's 256-wide blocks,
-  # so llama-quantize falls back to Q5_0 for them.
-  "$BIN/llama-quantize" --allow-requantize --imatrix "$IMATRIX" "${KEEP_ORIGINAL_TYPES[@]}" \
-    --tensor-type ffn_down_exps=q4_k --tensor-type ffn_gate_up_exps=q4_k \
-    "$SRC_MODEL" "$(partial "$FINAL_MODEL")" Q8_0 >"$MODELS_DIR/logs/quantize-q4k-imat.log" 2>&1
-  finish "$FINAL_MODEL"
-  ls -lh "$FINAL_MODEL"
+  if [ "$FORCE" != 1 ] && [ -s "$MODEL" ]; then echo "have $MODEL"; return; fi
+  mkdir -p "$MODELS_DIR"
+  # hf writes into .cache/ and renames on completion, so a partial download never
+  # looks finished, and a rerun resumes it.
+  uvx --from 'huggingface_hub[hf_xet]' hf download "$HF_REPO" "$HF_FILE" --local-dir "$MODELS_DIR"
+  rm -rf "$MODELS_DIR/.cache"
 }
 
 step_serve() {
@@ -215,39 +125,8 @@ step_serve() {
 
 step_opencode() {
   log "Adding the llamacpp provider to $OPENCODE_CONFIG"
-  mkdir -p "$(dirname "$OPENCODE_CONFIG")"
-  python3 -I - "$OPENCODE_CONFIG" "$CTX" "$PORT" <<'PY'
-import datetime, json, os, shutil, sys
-
-path, ctx, port = sys.argv[1], int(sys.argv[2]), sys.argv[3]
-cfg = {"$schema": "https://opencode.ai/config.json"}
-if os.path.exists(path):
-    with open(path) as f:
-        cfg = json.load(f)
-    backup = f"{path}.bak-{datetime.date.today():%Y%m%d}"
-    if not os.path.exists(backup):
-        shutil.copy2(path, backup)
-        print(f"backup: {backup}")
-
-# OpenCode 2.x still accepts the deprecated "provider" key, and only it takes a baseURL.
-provider = cfg.setdefault("provider", {}).setdefault("llamacpp", {})
-provider.update({
-    "npm": "@ai-sdk/openai-compatible",
-    "name": "llama.cpp (local)",
-    "options": {"baseURL": f"http://127.0.0.1:{port}/v1", "apiKey": "local"},
-})
-provider.setdefault("models", {})["inkling-2-mini"] = {
-    "name": f"Inkling 2 Mini (Q4_K imatrix, {ctx // 1024}k)",
-    "tool_call": True,
-    "reasoning": True,
-    "temperature": True,
-    "limit": {"context": ctx, "output": 16384},
-}
-with open(path, "w") as f:
-    json.dump(cfg, f, indent=2)
-    f.write("\n")
-print("model: llamacpp/inkling-2-mini")
-PY
+  python3 -I "$REPO_ROOT/scripts/opencode-add-provider.py" "$OPENCODE_CONFIG" llamacpp \
+    "http://127.0.0.1:$PORT/v1" inkling-2-mini "Inkling 2 Mini (Unsloth runtime, $((CTX / 1024))k)" "$CTX"
 }
 
 step_verify() {
@@ -257,7 +136,8 @@ step_verify() {
   if curl -sf "$url/health" >/dev/null; then
     echo "using the server already on port $PORT"
   else
-    LLAMA_DIR=$LLAMA_DIR MODELS_DIR=$MODELS_DIR CTX=$CTX PORT=$PORT "$SERVE_SCRIPT" >"$logf" 2>&1 &
+    LLAMA_BIN=$RUNTIME_LINK MODELS_DIR=$MODELS_DIR MODEL=$MODEL CTX=$CTX PORT=$PORT \
+      "$SERVE_SCRIPT" >"$logf" 2>&1 &
     pid=$!
     for _ in $(seq 1 180); do
       grep -q -E 'listening on|exiting due' "$logf" 2>/dev/null && break
@@ -289,54 +169,22 @@ sys.exit(0 if content.strip() else "empty reply")
 '
 }
 
-step_clean() {
-  log "Removing intermediates"
-  if [ "$KEEP_INTERMEDIATE" = 1 ]; then echo "KEEP_INTERMEDIATE=1; keeping them"; return; fi
-  rm -rf "$MODELS_DIR/work" "$MODELS_DIR/src"
-}
-
-# Measures drift of FINAL_MODEL (and any extra GGUFs passed as EVAL_EXTRA) from
-# the original NVFP4 weights. The reference pass runs the experts on the CPU.
-step_evaluate() {
-  log "Measuring KL divergence against the original weights"
-  require_no_server
-  [ -s "$SRC_MODEL" ] || die "missing $SRC_MODEL; run the download step (clean removes it)"
-  mkdir -p "$MODELS_DIR/work" "$MODELS_DIR/logs"
-  local ref=$MODELS_DIR/work/ref.kld
-  eval_corpus >"$MODELS_DIR/work/eval.txt"
-  if ! fresh "$ref"; then
-    "$BIN/llama-perplexity" -m "$SRC_MODEL" -f "$MODELS_DIR/work/eval.txt" -c 1024 -ngl 99 \
-      --kl-divergence-base "$(partial "$ref")" >"$MODELS_DIR/logs/eval-ref.log" 2>&1
-    finish "$ref"
-  fi
-  local m
-  for m in "$FINAL_MODEL" ${EVAL_EXTRA:-}; do
-    echo "--- $(basename "$m")"
-    "$BIN/llama-perplexity" -m "$m" -c 1024 -ngl 99 --kl-divergence-base "$ref" --kl-divergence \
-      >"$MODELS_DIR/logs/eval-$(basename "$m" .gguf).log" 2>&1
-    grep -E 'Mean PPL\(Q\) |Mean +KLD|99\.0% +KLD|Same top p' "$MODELS_DIR/logs/eval-$(basename "$m" .gguf).log"
-  done
-  [ "$KEEP_INTERMEDIATE" = 1 ] || rm -f "$ref" "$ref.recipe"
-}
-
 step_bench() {
   log "Benchmarking with the server's settings at depths $BENCH_DEPTHS"
   require_no_server
-  "$BIN/llama-bench" -m "$FINAL_MODEL" -ctk q8_0 -ctv q8_0 -fa 1 -ub 256 -ngl 99 \
+  "$RUNTIME_LINK/llama-bench" -m "$MODEL" -ctk q8_0 -ctv q8_0 -fa 1 -ub 256 -ngl 99 \
     -p 4096 -n 128 -d "$BENCH_DEPTHS" -r 2 2>&1 | grep -E '^\|'
 }
 
 # --- Main --------------------------------------------------------------------
 
 steps=("$@")
-ALL_MODE=0
 if [ ${#steps[@]} -eq 0 ] || [ "${steps[0]}" = all ]; then
-  ALL_MODE=1
-  steps=(check build download quantize serve opencode verify clean)
+  steps=(check runtime download serve opencode verify)
 fi
 for s in "${steps[@]}"; do
   case $s in
-    check | build | download | quantize | serve | opencode | verify | clean | evaluate | bench) "step_$s" ;;
+    check | runtime | download | serve | opencode | verify | bench) "step_$s" ;;
     *) die "unknown step: $s (see the header of $0)" ;;
   esac
 done

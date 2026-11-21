@@ -10,3 +10,6 @@ local/
 .jobs.db*
 # This machine's replica id, identity and focus
 .jobs/local.json
+
+# python
+__pycache__/

@@ -12,7 +12,7 @@ Format: one dated H2 headline, then one paragraph. If an entry needs more than t
 
 ## 2026-11-20 llama-server says "listening" after a Metal out-of-memory
 
-When the KV cache and compute buffers exceed Metal's limit (~38.3 GB on a 48 GB Mac), the warmup pass logs `Insufficient Memory (kIOGPUCommandBufferCallbackErrorOutOfMemory)`, yet the server still prints `listening on` and every request then fails with `Compute error.` Grep the log for `Insufficient Memory`, not just for the ready line; `setup-inkling-2-mini.sh verify` does this. Details in `2026-11-20-inkling-2-mini-on-apple-silicon.md`.
+When the KV cache and compute buffers exceed Metal's limit (~38.3 GB on a 48 GB Mac), the warmup pass logs `Insufficient Memory (kIOGPUCommandBufferCallbackErrorOutOfMemory)`, yet the server still prints `listening on` and every request then fails with `Compute error.` Grep the log for `Insufficient Memory`, not just for the ready line; the `verify` step of both Inkling setup scripts does this. Details in `2026-11-20-inkling-2-mini-on-apple-silicon.md`.
 
 ## 2026-11-20 llama-quantize's base type re-quantizes tensors you didn't name
 

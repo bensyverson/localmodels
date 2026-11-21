@@ -9,22 +9,24 @@ This repo holds the scripts and notes for getting open-weight language models ru
 You need an Apple Silicon Mac, [Homebrew](https://brew.sh), and:
 
 ```sh
-brew install cmake uv opencode
+brew install uv opencode
 ```
 
 ## Quick start: Inkling 2 Mini
 
 ```sh
-scripts/setup-inkling-2-mini.sh      # build llama.cpp, download, quantize, configure OpenCode (~30 min)
+scripts/setup-inkling-2-mini.sh      # get the runtime and model, configure OpenCode (~5 min, 18 GB download)
 ~/models/Inkling-2-Mini/serve.sh     # start the local server on port 8080
 opencode                             # pick "llama.cpp (local)" → Inkling 2 Mini
 ```
 
-Run single steps with `scripts/setup-inkling-2-mini.sh <step>`; the script header lists them. To measure quality and speed yourself:
+This uses Unsloth's prebuilt llama.cpp, pinned to one release and checked against its checksum. Run single steps with `scripts/setup-inkling-2-mini.sh <step>`; the script header lists them. Measure speed with the server stopped:
 
 ```sh
-KEEP_INTERMEDIATE=1 scripts/setup-inkling-2-mini.sh download evaluate bench
+scripts/setup-inkling-2-mini.sh bench
 ```
+
+To avoid third-party binaries, `scripts/setup-inkling-2-mini-from-source.sh` builds llama.cpp yourself and converts the model to run on it (~30 min, needs `brew install cmake`). Its quality is slightly lower; the findings doc has the numbers.
 
 ## Docs
 

@@ -2,14 +2,16 @@ IMPORTANT: As you implement features, keep the documentation in `project/` and t
 
 ## Overview
 
-Scripts and findings for running open-weight LLMs locally on Apple Silicon Macs with llama.cpp, mainly as backends for OpenCode. Each model gets a bash setup script in `scripts/` (build, download, quantize, configure, verify, evaluate, bench) and a dated findings doc in `project/`. There is no library or test suite; scripts are verified by running them end to end into scratch directories (`LLAMA_DIR`, `MODELS_DIR`, `OPENCODE_CONFIG` env vars). Builds are cheap (~3 min for llama.cpp) but model work is not: a download is ~18 GB and quantize plus evaluate take ~20 min of exclusive GPU time, so never run two GPU-heavy jobs, or one alongside a running `llama-server`, at once.
+Scripts and findings for running open-weight LLMs locally on Apple Silicon Macs with llama.cpp, mainly as backends for OpenCode. Each model gets a bash setup script in `scripts/` made of idempotent steps (runtime or build, download, quantize, configure, verify, evaluate, bench) and a dated findings doc in `project/`. Inkling 2 Mini has two routes: the default runs Unsloth's pinned prebuilt runtime; `-from-source` builds llama.cpp and re-quantizes, and is the fallback. There is no library or test suite; scripts are verified by running them end to end into scratch directories (`MODELS_DIR`, `RUNTIMES_DIR`, `LLAMA_DIR`, `OPENCODE_CONFIG` env vars). Builds are cheap (~3 min for llama.cpp) but model work is not: a download is ~18 GB and quantize plus evaluate take ~20 min of exclusive GPU time, so never run two GPU-heavy jobs, or one alongside a running `llama-server`, at once.
 
 ## Documentation
 
 - [README.md](README.md): what the repo is, install, quick start
 - [project/](project/): dated findings and decisions; the current one is `2026-11-20-inkling-2-mini-on-apple-silicon.md`
-- [scripts/setup-inkling-2-mini.sh](scripts/setup-inkling-2-mini.sh): step-by-step setup; its header lists the steps and env vars
+- [scripts/setup-inkling-2-mini.sh](scripts/setup-inkling-2-mini.sh): default setup on Unsloth's runtime; its header lists the steps and env vars
 - [scripts/serve-inkling-2-mini.sh](scripts/serve-inkling-2-mini.sh): the server launcher OpenCode talks to
+- [scripts/setup-inkling-2-mini-from-source.sh](scripts/setup-inkling-2-mini-from-source.sh) and [serve-inkling-2-mini-from-source.sh](scripts/serve-inkling-2-mini-from-source.sh): fallback route with no third-party binaries
+- [scripts/opencode-add-provider.py](scripts/opencode-add-provider.py): merges a local model into an OpenCode config
 - [scripts/gguf-inspect.py](scripts/gguf-inspect.py): prints a GGUF's metadata and tensor-type census
 
 <!-- agents:begin core@c84939 -->
