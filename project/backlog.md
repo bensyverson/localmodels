@@ -12,7 +12,7 @@ Format: one dated H2 per entry, a headline, then what it is, why it's parked, an
 
 ## 2026-11-20 Replace Unsloth's binary with upstream llama.cpp
 
-The default Inkling 2 Mini route runs a third-party, ad-hoc-signed prebuilt (Unsloth's `b12588-mix-c0c3de8`) because upstream lacks three things it has: Metal NVFP4 kernels (unslothai#330), chunked Inkling attention (unslothai#385) and the loop-scale fix (#32704). Upstream already loads the same weights from Unsloth's `Mainline_Support/` files. Un-park when all three are in a llama.cpp release; then switch to a source build plus the `Mainline_Support` file, and re-run `bench` and an evaluate against the numbers in `2026-11-20-inkling-2-mini-on-apple-silicon.md`.
+The default Inkling 2 Mini route runs a third-party, ad-hoc-signed prebuilt (Unsloth's `b12649-mix-c7059d6`) because upstream lacks three things it has: Metal NVFP4 kernels (unslothai#330), chunked Inkling attention (unslothai#385) and the loop-scale fix (#32704). Upstream already loads the same weights from Unsloth's `Mainline_Support/` files. Un-park when all three are in a llama.cpp release; then switch to a source build plus the `Mainline_Support` file, and re-run `bench` and an evaluate against the numbers in `2026-11-20-inkling-2-mini-on-apple-silicon.md`.
 
 ## 2026-11-20 Building Unsloth's llama.cpp fork from source
 
@@ -32,4 +32,8 @@ Metal's native 4-bit format; smallest and fastest to generate, but about 8x Q8_0
 
 ## 2026-11-20 512k context and raising Metal's memory limit
 
-On Unsloth's runtime, 512k projects to 40.3 GB (ubatch 256), over the ~38.3 GB Metal limit; 384k fits at 34.4 GB. Prompt reading is already ~100–110 tok/s at 64k depth, so filling 512k would take most of an hour anyway. `sudo sysctl iogpu.wired_limit_mb=...` would raise the limit but takes memory from the rest of the system. Un-park when a task needs more than 384k in one session, or on a bigger Mac.
+On Unsloth's runtime, 512k projects to 40.3 GB (ubatch 256), over the ~38.3 GB Metal limit; 384k fits at 34.4 GB. Prompt reading is already ~100–110 tok/s at 64k depth, so filling 512k would take most of an hour anyway. `sudo sysctl iogpu.wired_limit_mb=...` would raise the limit but takes memory from the rest of the system. Un-park when a task needs more than 384k in one session, or on a bigger Mac. (2026-11-24: the `b12649` runtime cut 384k from 34.4 to 30.3 GB, so 512k may now fit; re-measure with `-lv 4` before assuming.)
+
+## 2026-11-20 Image input on the from-source route
+
+The default route serves Unsloth's `mmproj-F16.gguf` for image input (findings doc, finding 11); the from-source fallback still serves text only. Parked because we haven't checked whether the llama.cpp commit that script pins has an `inkling2v` encoder in `tools/mtmd`, and the fallback exists for running without third-party binaries, not for full features. Un-park if the fallback becomes the main route, or once upstream mtmd supports `inkling2v`. Then download the projector in its `download` step, pass `--mmproj` in its serve script, and add the image check from the default `verify`.

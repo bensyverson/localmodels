@@ -2,7 +2,7 @@
 
 2026-11-20. Getting Thinking Machines' Inkling 2 Mini running well enough to use from OpenCode on an M5 Pro with 48 GB.
 
-**Outcome:** Unsloth's own GGUF, unmodified, on Unsloth's prebuilt llama.cpp (release `b12588-mix-c0c3de8`), at 256k context with q8_0 KV cache and ubatch 256. That runs the original NVFP4 expert weights on the GPU: mean KLD 0.0017 against a CPU run of the same weights, ~390 tok/s prompt and ~30 tok/s generation on an empty context, and ~28.4 GB of the ~38.3 GB Metal limit. Set up by `scripts/setup-inkling-2-mini.sh`.
+**Outcome:** Unsloth's own GGUF, unmodified, on Unsloth's prebuilt llama.cpp (release `b12649-mix-c7059d6`, bumped from `b12588-mix-c0c3de8` on 2026-11-24, finding 12), at 256k context with q8_0 KV cache and ubatch 256. That runs the original NVFP4 expert weights on the GPU: mean KLD 0.0017 against a CPU run of the same weights (measured on `b12588`; not re-run on `b12649`), ~500 tok/s prompt and ~30 tok/s generation on an empty context, and ~25.7 GB of the ~38.3 GB Metal limit, with the vision projector loaded. Set up by `scripts/setup-inkling-2-mini.sh`.
 
 We got there by first building our own route, upstream-adjacent llama.cpp plus re-quantizing the experts, and measuring it. That route survives as `scripts/setup-inkling-2-mini-from-source.sh` (no third-party binaries), and is the fallback.
 
@@ -164,6 +164,42 @@ Prompt reading falls as context grows: ~390 tok/s empty, ~240 at 16k, ~100–110
 
 The first 128k attempt failed with Backblaze's `bzserv` holding a 23 GB memory footprint (`top -o mem`; only ~330 MB resident, the rest compressed). Unified memory means any process's footprint shrinks what Metal can allocate. Backblaze was uninstalled.
 
+### 11. Image input needs the vision projector
+
+Inkling 2 Mini is natively multimodal (text and image in, text out; model card), but the vision encoder ships as a separate file, not inside the LLM GGUF: `mmproj-F16.gguf` (0.64 GB; also BF16, and F32 at 1.27 GB) in `unsloth/Inkling-2-Mini-GGUF`. Its metadata (`scripts/gguf-inspect.py`) reads `clip.vision.projector_type = inkling2v`, 640 px images in 20 px patches, and the pinned runtime's `libmtmd` contains the `inkling2v` encoder. Our first setup downloaded only the LLM, so when OpenCode sent an image llama-server answered `image input is not supported - hint: if this is unexpected, you may need to provide the mmproj`.
+
+The default route now downloads the F16 projector, serves it with `--mmproj` (`MMPROJ=` turns it off), declares `attachment` and `modalities.input: ["text", "image"]` in the OpenCode model (`opencode-add-provider.py --image`; OpenCode 2.3.2 validates `modalities` and drops a model with an unknown value), and adds an image check to `verify`: a generated 64×64 solid red PNG, and the answer must say "red". We picked F16 over BF16 because the files are the same size and F16 is the usual Metal choice; we did not compare them.
+
+Measured on `b12649` (finding 12): the encoder's Metal compute buffer is 103 MiB, `verify`'s image check passes against a live server (answer "Red"), and `CTX=393216` fits. Image quality in OpenCode is untested. The from-source route still serves text only (`backlog.md`).
+
+### 12. Unsloth's 2026-11-23/24 update: faster prompts, less memory, a drafter that barely helps
+
+Unsloth's model page (https://unsloth.ai/docs/models/inkling-2-mini, read 2026-11-24) announced a newer runtime, `b12649-mix-c7059d6` (sha256 `4e2629c4…67f9`, the release's published digest), a re-upload of the quants, a fix for q8_0 KV using more memory than F16, and a speculative drafter. Its speed table is CUDA, ROCm and Ryzen only; nothing is Apple Silicon, so we measured. Same Mac (48 GB), same `UD-Q4_K_XL` file (our 2026-11-20 copy), with some background GUI load (WindowServer, Safari, screen sharing; `top`) that the user flagged mid-run.
+
+Speed, `scripts/setup-inkling-2-mini.sh bench` with `BENCH_DEPTHS=0,16384,65536` (`llama-bench -ctk q8_0 -ctv q8_0 -fa 1 -ub 256 -ngl 99 -p 4096 -n 128 -r 2`), tok/s, against finding 7's ub 256 column:
+
+| Depth | `b12588` prompt | `b12649` prompt | `b12588` generation | `b12649` generation |
+|---|---|---|---|---|
+| 0 | 394 | **504** | 30.3 | 30.2 |
+| 16k | 240 | **336** | 28.4 | 27.7 |
+| 64k | 101 ± 5 | **160 ± 6** | 18.5 ± 2.6 | 23.8 ± 0.3 |
+
+Prompt reading is 28–58% faster; generation is unchanged except the 64k row, which was noisy before. Since OpenCode's cost is mostly reading tool output, this is the gain that matters.
+
+Memory, `llama-server ... -lv 4` with `--mmproj`, `projected to use` line: **256k: 25.7 GB** (was 28.4 GB; compute buffer 4.9 GB, was 7.6 GB), **384k: 30.3 GB** (was 34.4 GB). The earlier figures may have been taken without the projector, so the true saving is probably a little larger than shown. 512k was not re-measured and may now fit under the ~38.3 GB limit (`backlog.md`).
+
+The dspark drafter (`dspark-Inkling-2-Mini-Q8_0.gguf`, 0.5 GB, `--model-draft … --spec-type draft-dspark --spec-draft-n-max N --n-gpu-layers-draft 99`), `scripts/bench-inkling-2-mini-spec.sh`, three 600-token coding prompts, seed 1, temperature 1.0, generation tok/s:
+
+| Setup | Run 1 | Run 2 | Memory at 256k | Draft acceptance |
+|---|---|---|---|---|
+| No drafter | 28.3 mean, then 29.1 mean after the drafter runs | 28.9 mean, then 29.8 mean after | 25.7 GB | n/a |
+| Drafter, depth 2 | 29.8 / 34.5 / 29.2 | 29.0 / 34.4 / 29.9 | 28.4 GB | 55% |
+| Drafter, depth 3 | 31.5 / 35.7 / 27.0 | 32.6 / 38.2 / 27.7 | 28.4 GB | 47% |
+
+The drafter gains ~0–30% depending on the prompt (the B-tree explanation gained most, the Rust code none) for +2.7 GB, and the averages are ~+7% at depth 2 (31.2, 31.1 against ~29) and ~+8–13% at depth 3 (31.4, 32.8), against a no-drafter variation of ±1. Depth 3 was marginally ahead in both runs, with lower acceptance and larger swings per prompt; two runs of three prompts can't separate it from depth 2. It is not on by default; `DRAFT=<file> ./serve.sh` turns it on (`DRAFT_N` sets the depth). One caveat: these were short prompts on an empty context, and speculation may behave differently at depth.
+
+The Hub's `Inkling-2-Mini-UD-Q4_K_XL.gguf` was re-uploaded after our download: its sha256 starts `e6427665…` against our local `e62d463c…`, and it is 1,280 bytes larger. The projector is unchanged. We did not download the new file, but compared its first 48 MB of header against ours (`scripts/gguf-inspect.py --tensors`, then HTTP range requests on the Hub's file). The big weights look unchanged: the tensor-type census matches for Q8_0 (154), NVFP4 (40) and BF16 (32), no shared tensor changed type, and the first 256 KiB of 25 of 226 shared big tensors are byte-identical. What changed is naming and the small loop-control tensors: `general.architecture` went from `inkling2` to `inkling2_loop` (with every `inkling2.*` key renamed, `block_count` 48 to 24, a new `loop.varying = False`), the F32 loop-control tensors were renamed (`blk.N.loop_attn_*`, `loop_mlp_*` became `loop_q_ctrl_*`, `loop_ffn_ctrl_*` and so on), the two global `loop_kv_res_query`/`loop_res_query` tensors were dropped and per-layer `blk.N.loop_msg_query` tensors added (F32 count 508 to 518). This reads as the file adopting upstream llama.cpp's names. We then downloaded the new file (sha256 `e6427665…3cd3`, matches the Hub) and tested both on `b12649`. **Quality is identical:** `EVAL_REF=<new> EVAL_EXTRA=<new> scripts/setup-inkling-2-mini.sh evaluate` (`llama-perplexity -c 1024`, ~64 KB of llama.cpp README, docs and source at `29b52d39`, reference = the new file on the CPU with `-ngl 0`, candidates on the GPU) gave, for the old file and the new file alike, mean KLD 0.001986 ± 0.000109, 99% KLD 0.023679, same top token 98.953 ± 0.101%, mean PPL 2.434641 ± 0.046803. Matching to six digits means the two files compute the same logits here, so the runtime's translation of the old layout is exact on this text, and the 0.0020 is GPU-vs-CPU arithmetic (finding 7 measured 0.0017 against a different reference, the from-source build's CPU run, so the two figures aren't directly comparable). The eval logs don't record which file was loaded; the runs were separate commands on separate paths. **Speed is the same:** `llama-bench -ctk q8_0 -ctv q8_0 -fa 1 -ub 256 -ngl 99 -p 4096 -n 128 -d 0,16384,65536 -r 2` on the new file gave prompt 479 / 322 / 166 and generation 28.2 ± 2.7 / 28.2 / 23.9 tok/s at depth 0 / 16k / 64k, against 504 / 336 / 160 and 30.2 / 27.7 / 23.8 for the old file; the 4–5% prompt dip at 0 and 16k is within this machine's run-to-run spread under background load. Nothing in the re-upload changes quality or speed, so there is no need to switch for performance, only for matching Unsloth's current file.
+
 ## Reproduce
 
 ```sh
@@ -180,4 +216,5 @@ The from-source run was verified end to end into scratch directories (fresh clon
 - When #32704 and Unsloth's Metal NVFP4 and chunked-attention patches land upstream, mainline llama.cpp with the `Mainline_Support` files could replace the third-party binary (`backlog.md`).
 - Effect of q8_0 KV cache on quality is unmeasured.
 - Quality past 64k context, and in real OpenCode sessions, is untested.
+- Image quality in OpenCode (finding 11); the drafter at long context (finding 12); KLD against an independent reference (the from-source CPU run) on `b12649`.
 - The from-source script's partial-file handling (outputs are written to `*.partial.*` and renamed) has not been exercised by an actual interruption: the test's quantize finished before the kill landed.

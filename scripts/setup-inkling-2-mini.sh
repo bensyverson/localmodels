@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
 # Sets up Inkling 2 Mini for OpenCode on an Apple Silicon Mac using Unsloth's
 # prebuilt llama.cpp, which runs Unsloth's GGUF (original NVFP4 experts) on the
-# GPU. Downloads a pinned, checksum-verified runtime and the model, links the
-# serve script and adds a local provider to OpenCode.
+# GPU. Downloads a pinned, checksum-verified runtime, the model and its vision
+# projector (for image input), links the serve script and adds a local provider
+# to OpenCode.
 #
 # Usage: scripts/setup-inkling-2-mini.sh [step ...]
 #   Steps: check runtime download serve opencode verify
-#          bench      (optional, not part of "all")
+#          evaluate bench      (optional, not part of "all")
 #   No step, or "all", runs: check runtime download serve opencode verify
 #
 # Steps are idempotent; FORCE=1 redoes finished work. Paths and knobs are env
@@ -26,20 +27,26 @@ CTX=${CTX:-262144} # must match the serve script's CTX
 PORT=${PORT:-8080}
 FORCE=${FORCE:-0}
 BENCH_DEPTHS=${BENCH_DEPTHS:-0,16384}
+EVAL_REF=${EVAL_REF:-} # GGUF whose CPU run is the reference; default: the model itself
+EVAL_EXTRA=${EVAL_EXTRA:-} # more GGUFs to score against the reference, space separated
 
-# Pinned runtime: the first Unsloth release with the Metal NVFP4 kernels
-# (unslothai#330) and chunked Inkling attention (unslothai#385, #386). The fork
-# ships several releases a day; bump the pin deliberately and re-run bench.
+# Pinned runtime: Unsloth's release with the Metal NVFP4 kernels (unslothai#330)
+# and chunked Inkling attention (unslothai#385, #386); b12649 prompts 28-58%
+# faster than the first such release, b12588. The fork ships several releases a
+# day; bump the pin deliberately and re-run bench.
 RUNTIME_REPO=unslothai/llama.cpp
-RUNTIME_TAG=b12588-mix-c0c3de8
+RUNTIME_TAG=b12649-mix-c7059d6
 RUNTIME_ASSET=llama-$RUNTIME_TAG-bin-macos-arm64.tar.gz
-RUNTIME_SHA256=229def18e27ed740ec4f3a6508f084b25630e08d8a87ada40b00622fc496ceb8
+RUNTIME_SHA256=4e2629c4bf538eb22a75a7e6a7f07cbab606d19f44f8846428df5ce9088267f9
 HF_REPO=unsloth/Inkling-2-Mini-GGUF
 HF_FILE=Inkling-2-Mini-UD-Q4_K_XL.gguf # root layout, which needs Unsloth's runtime
+HF_MMPROJ=mmproj-F16.gguf               # vision projector, for image input
+CORPUS_REF=29b52d398b294509746ec0a3f28948a3107c0213 # llama.cpp commit the eval text comes from
 
 RUNTIME_DIR=$RUNTIMES_DIR/unsloth-llama.cpp-$RUNTIME_TAG
 RUNTIME_LINK=$RUNTIMES_DIR/unsloth-llama.cpp # what the serve script uses
 MODEL=$MODELS_DIR/$HF_FILE
+MMPROJ=$MODELS_DIR/$HF_MMPROJ
 SERVE_SCRIPT=$REPO_ROOT/scripts/serve-inkling-2-mini.sh
 
 # --- Helpers -----------------------------------------------------------------
@@ -108,12 +115,15 @@ step_runtime() {
 }
 
 step_download() {
-  log "Downloading $HF_REPO/$HF_FILE"
-  if [ "$FORCE" != 1 ] && [ -s "$MODEL" ]; then echo "have $MODEL"; return; fi
-  mkdir -p "$MODELS_DIR"
-  # hf writes into .cache/ and renames on completion, so a partial download never
-  # looks finished, and a rerun resumes it.
-  uvx --from 'huggingface_hub[hf_xet]' hf download "$HF_REPO" "$HF_FILE" --local-dir "$MODELS_DIR"
+  local f
+  for f in "$HF_FILE" "$HF_MMPROJ"; do
+    log "Downloading $HF_REPO/$f"
+    if [ "$FORCE" != 1 ] && [ -s "$MODELS_DIR/$f" ]; then echo "have $MODELS_DIR/$f"; continue; fi
+    mkdir -p "$MODELS_DIR"
+    # hf writes into .cache/ and renames on completion, so a partial download never
+    # looks finished, and a rerun resumes it.
+    uvx --from 'huggingface_hub[hf_xet]' hf download "$HF_REPO" "$f" --local-dir "$MODELS_DIR"
+  done
   rm -rf "$MODELS_DIR/.cache"
 }
 
@@ -126,7 +136,7 @@ step_serve() {
 step_opencode() {
   log "Adding the llamacpp provider to $OPENCODE_CONFIG"
   python3 -I "$REPO_ROOT/scripts/opencode-add-provider.py" "$OPENCODE_CONFIG" llamacpp \
-    "http://127.0.0.1:$PORT/v1" inkling-2-mini "Inkling 2 Mini (Unsloth runtime, $((CTX / 1024))k)" "$CTX"
+    "http://127.0.0.1:$PORT/v1" inkling-2-mini "Inkling 2 Mini (Unsloth runtime, $((CTX / 1024))k)" "$CTX" --image
 }
 
 step_verify() {
@@ -136,7 +146,7 @@ step_verify() {
   if curl -sf "$url/health" >/dev/null; then
     echo "using the server already on port $PORT"
   else
-    LLAMA_BIN=$RUNTIME_LINK MODELS_DIR=$MODELS_DIR MODEL=$MODEL CTX=$CTX PORT=$PORT \
+    LLAMA_BIN=$RUNTIME_LINK MODELS_DIR=$MODELS_DIR MODEL=$MODEL MMPROJ=$MMPROJ CTX=$CTX PORT=$PORT \
       "$SERVE_SCRIPT" >"$logf" 2>&1 &
     pid=$!
     for _ in $(seq 1 180); do
@@ -151,22 +161,54 @@ step_verify() {
     fi
     grep -q 'listening on' "$logf" || die "server did not start (see $logf)"
   fi
-  local reply
+  local reply image_reply
   reply=$(curl -s "$url/v1/chat/completions" -H 'Content-Type: application/json' \
     -d '{"model":"inkling-2-mini","messages":[{"role":"user","content":"Write a Python one-liner that reverses a string s."}],"max_tokens":1500}')
+  image_reply=$(image_request | curl -s "$url/v1/chat/completions" \
+    -H 'Content-Type: application/json' --data-binary @-)
   [ -z "$pid" ] || stop_server "$pid"
-  printf '%s' "$reply" | python3 -I -c '
+  printf '%s' "$reply" | check_reply
+  echo "image check:"
+  printf '%s' "$image_reply" | check_reply red ||
+    die "image input failed; is the server running with --mmproj $MMPROJ?"
+}
+
+# Prints a chat request that asks for the color of a solid red 64x64 PNG.
+image_request() {
+  python3 -I -c '
+import base64, json, struct, zlib
+w = h = 64
+def chunk(kind, data):
+    return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+rows = b"".join(b"\x00" + b"\xff\x00\x00" * w for _ in range(h))
+png = (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0))
+       + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b""))
+url = "data:image/png;base64," + base64.b64encode(png).decode()
+print(json.dumps({"model": "inkling-2-mini", "max_tokens": 1500, "messages": [{"role": "user", "content": [
+    {"type": "text", "text": "What color is this image? Answer in one word."},
+    {"type": "image_url", "image_url": {"url": url}}]}]}))
+'
+}
+
+# Reads a chat completion on stdin, prints the answer and speed, and fails on an
+# error, an empty answer, or one that lacks the word given as $1.
+check_reply() {
+  python3 -I -c '
 import json, sys
 r = json.load(sys.stdin)
 if "choices" not in r:
     sys.exit(f"server error: {r}")
-content = r["choices"][0]["message"].get("content") or ""
+content = (r["choices"][0]["message"].get("content") or "").strip()
 t = r.get("timings", {})
 pp, tg = t.get("prompt_per_second", 0), t.get("predicted_per_second", 0)
-print(content.strip())
+print(content)
 print(f"prompt {pp:.0f} tok/s, generation {tg:.1f} tok/s")
-sys.exit(0 if content.strip() else "empty reply")
-'
+want = sys.argv[1]
+if not content:
+    sys.exit("empty reply")
+if want and want not in content.lower():
+    sys.exit(f"expected the reply to mention {want!r}")
+' "${1:-}"
 }
 
 step_bench() {
@@ -174,6 +216,44 @@ step_bench() {
   require_no_server
   "$RUNTIME_LINK/llama-bench" -m "$MODEL" -ctk q8_0 -ctv q8_0 -fa 1 -ub 256 -ngl 99 \
     -p 4096 -n 128 -d "$BENCH_DEPTHS" -r 2 2>&1 | grep -E '^\|'
+}
+
+# Text drift is measured on: prose (docs) and code (C++, Python), the same text
+# as the from-source script, fetched from llama.cpp at CORPUS_REF.
+corpus_file() {
+  curl -fs "https://raw.githubusercontent.com/ggml-org/llama.cpp/$CORPUS_REF/$1"
+}
+eval_corpus() (
+  set +o pipefail # head -c closes the pipe early by design
+  for f in README.md docs/build.md docs/function-calling.md; do corpus_file "$f"; done | head -c 34000
+  echo
+  corpus_file src/llama-model.cpp | head -c 15000
+  echo
+  corpus_file convert_hf_to_gguf.py | head -c 15000
+)
+
+# Scores MODEL and EVAL_EXTRA on the GPU against a CPU run of EVAL_REF (default:
+# MODEL), as KL divergence. Use it to check a runtime bump or a re-uploaded GGUF:
+#   EVAL_REF=new.gguf EVAL_EXTRA=new.gguf scripts/setup-inkling-2-mini.sh evaluate
+# scores the old file and the new one against the new file's CPU run.
+step_evaluate() {
+  log "Measuring KL divergence against a CPU run"
+  require_no_server
+  local ref_model=${EVAL_REF:-$MODEL} work=$MODELS_DIR/work logs=$MODELS_DIR/logs m
+  [ -s "$ref_model" ] || die "missing $ref_model"
+  mkdir -p "$work" "$logs"
+  eval_corpus >"$work/eval.txt"
+  [ -s "$work/eval.txt" ] || die "could not fetch the eval text"
+  echo "reference: $ref_model on the CPU ($(wc -c <"$work/eval.txt") bytes of text)"
+  "$RUNTIME_LINK/llama-perplexity" -m "$ref_model" -f "$work/eval.txt" -c 1024 -ngl 0 \
+    --kl-divergence-base "$work/ref.kld" >"$logs/eval-ref.log" 2>&1 || die "reference run failed (see $logs/eval-ref.log)"
+  for m in "$MODEL" $EVAL_EXTRA; do
+    echo "--- $m"
+    "$RUNTIME_LINK/llama-perplexity" -m "$m" -c 1024 -ngl 99 --kl-divergence-base "$work/ref.kld" \
+      --kl-divergence >"$logs/eval-$(basename "$(dirname "$m")")-$(basename "$m" .gguf).log" 2>&1 || die "run failed for $m (see $logs)"
+    grep -E 'Mean PPL\(Q\) |Mean +KLD|99\.0% +KLD|Same top p' "$logs/eval-$(basename "$(dirname "$m")")-$(basename "$m" .gguf).log"
+  done
+  rm -rf "$work"
 }
 
 # --- Main --------------------------------------------------------------------
@@ -184,7 +264,7 @@ if [ ${#steps[@]} -eq 0 ] || [ "${steps[0]}" = all ]; then
 fi
 for s in "${steps[@]}"; do
   case $s in
-    check | runtime | download | serve | opencode | verify | bench) "step_$s" ;;
+    check | runtime | download | serve | opencode | verify | evaluate | bench) "step_$s" ;;
     *) die "unknown step: $s (see the header of $0)" ;;
   esac
 done
