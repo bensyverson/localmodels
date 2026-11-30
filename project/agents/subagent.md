@@ -1,4 +1,4 @@
-<!-- agents:begin subagent@8d9558 -->
+<!-- agents:begin subagent@5ff17a -->
 # Working as a subagent
 
 Your brief is your scope: its TASK, VERIFIED FACTS and DO NOT BUILD sections bind you, and you don't delegate further. These rules hold for every brief; the brief only adds to them.
@@ -13,7 +13,7 @@ Your brief is your scope: its TASK, VERIFIED FACTS and DO NOT BUILD sections bin
 ## Start
 
 1. **Sync:** `git merge --ff-only main`; if it fails, `git rebase main`. Two separate calls.
-2. **Read `project/agents/harness.md`** (sandbox, `$TMPDIR`, worktree isolation) and **`project/gotchas.md`**, where this repo's worktree setup lives: toolchain paths, fixtures a worktree lacks, files that must not be touched. Skip `job orient`; your brief names your leaves.
+2. **Read `project/agents/harness.md`** (sandbox, `$TMPDIR`, worktree isolation) and the **Traps** in the README of each folder your brief touches, where this repo's worktree setup lives: toolchain paths, fixtures a worktree lacks, files that must not be touched. Skip `job orient`; your brief names your leaves.
 3. **Claim each leaf for longer than your builds take:** `job --as <name> --db <main checkout>/.jobs.db claim <id> 2h`. Every `job` call carries `--as` and the absolute `--db`, never the worktree's copy (`project/agents/jobs.md`). Note findings as you go; release each claim when you report.
 
 ## While working

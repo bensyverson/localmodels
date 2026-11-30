@@ -31,6 +31,7 @@ To avoid third-party binaries, `scripts/setup-inkling-2-mini-from-source.sh` bui
 ## Docs
 
 - [project/2026-11-20-inkling-2-mini-on-apple-silicon.md](project/2026-11-20-inkling-2-mini-on-apple-silicon.md): what we learned setting up Inkling 2 Mini, with every measurement
+- [project/2026-11-30-splash-trial.md](project/2026-11-30-splash-trial.md): a trial of Splash, a much faster engine for the same model, not yet adopted
 - [scripts/](scripts/): setup, serve and inspection tools
 
 ## Author and license

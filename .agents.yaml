@@ -1,7 +1,7 @@
 sources:
   - name: agents-md
     git: https://github.com/bensyverson/agents-md
-    ref: db175a7053e9f8468dc6e1f9a42214dfd66b3609
+    ref: 33011f0ff6f80d41c26509f66fecb72a8d18c94c
 modules:
   - core
   - principles
