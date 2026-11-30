@@ -11,7 +11,7 @@
 #
 # Steps are idempotent; FORCE=1 redoes finished work. Paths and knobs are env
 # vars (see Config). verify and bench use a Splash already on PORT, and start
-# one otherwise. Fallbacks on llama.cpp: setup-inkling-2-mini-llamacpp.sh and
+# one otherwise; they refuse a Splash of another version. Fallbacks on llama.cpp: setup-inkling-2-mini-llamacpp.sh and
 # setup-inkling-2-mini-from-source.sh.
 # Background and measurements: project/2026-11-30-splash-trial.md
 
@@ -59,11 +59,26 @@ stop_own_server() {
 }
 trap stop_own_server EXIT
 
+# Fails unless the server listening on PORT runs the pinned release, so a result
+# is never credited to a version that was not tested.
+require_pinned_server() {
+  local pid engine
+  engine=$(cd "$RUNTIME_DIR" 2>/dev/null && pwd -P)/engine/splash
+  for pid in $(lsof -nP -t -iTCP:"$PORT" -sTCP:LISTEN); do
+    ps -o command= -p "$pid" | grep -qF -- "--binary $engine " && return
+  done
+  die "the Splash on port $PORT is not $VERSION from $RUNTIME_DIR; stop it first"
+}
+
 # Uses the Splash on PORT, or starts one that is stopped when the script exits.
 ensure_server() {
   local logf="$MODELS_DIR/logs/splash-$1.log"
   case $(server_engine "$URL") in
-    splash) echo "using the Splash already on port $PORT"; return ;;
+    splash)
+      require_pinned_server
+      echo "using the Splash already on port $PORT"
+      return
+      ;;
     llama) die "a llama-server is on port $PORT; stop it first, or set PORT" ;;
   esac
   require_no_server
@@ -108,6 +123,7 @@ step_runtime() {
     [ "$(cat "$RUNTIME_DIR/.sha256" 2>/dev/null)" = "$ASSET_SHA256" ]; then
     echo "have $RUNTIME_DIR"
   else
+    [ ! -d "$RUNTIME_DIR" ] || require_no_server # never replace a runtime in use
     mkdir -p "$RUNTIMES_DIR"
     local tmp got
     tmp=$(mktemp -d "$RUNTIMES_DIR/.download.XXXXXX")
@@ -147,7 +163,10 @@ step_download() {
     --revision "$DRAFT_REV" --local-dir "$DRAFT"
   local got
   got=$(sha256 "$DRAFT/model.safetensors")
-  [ "$got" = "$DRAFT_SHA256" ] || die "checksum mismatch for the drafter: got $got"
+  if [ "$got" != "$DRAFT_SHA256" ]; then
+    rm -f "$DRAFT/model.safetensors" # or the serve script would load it
+    die "checksum mismatch for the drafter: got $got"
+  fi
   rm -rf "$DRAFT/.cache"
 }
 

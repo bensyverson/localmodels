@@ -265,6 +265,7 @@ step_verify() {
   if curl -sf "$url/health" >/dev/null; then
     echo "using the server already on port $PORT"
   else
+    require_no_server
     LLAMA_DIR=$LLAMA_DIR MODELS_DIR=$MODELS_DIR CTX=$CTX PORT=$PORT "$SERVE_SCRIPT" >"$logf" 2>&1 &
     pid=$!
     for _ in $(seq 1 180); do
@@ -277,7 +278,10 @@ step_verify() {
       stop_server "$pid"
       die "Metal ran out of memory at CTX=$CTX; free memory or lower CTX (see $logf)"
     fi
-    grep -q 'listening on' "$logf" || die "server did not start (see $logf)"
+    if ! grep -q 'listening on' "$logf"; then
+      stop_server "$pid"
+      die "server did not start (see $logf)"
+    fi
   fi
   local reply
   reply=$(curl -s "$url/v1/chat/completions" -H 'Content-Type: application/json' \

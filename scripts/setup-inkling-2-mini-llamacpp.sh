@@ -74,6 +74,7 @@ step_runtime() {
     [ "$(cat "$RUNTIME_DIR/.sha256" 2>/dev/null)" = "$RUNTIME_SHA256" ]; then
     echo "have $RUNTIME_DIR"
   else
+    [ ! -d "$RUNTIME_DIR" ] || require_no_server # never replace a runtime in use
     mkdir -p "$RUNTIMES_DIR"
     local tmp
     tmp=$(mktemp -d "$RUNTIMES_DIR/.download.XXXXXX")
@@ -148,7 +149,10 @@ step_verify() {
         stop_server "$pid"
         die "Metal ran out of memory at CTX=$CTX; free memory or lower CTX (see $logf)"
       fi
-      grep -q 'listening on' "$logf" || die "server did not start (see $logf)"
+      if ! grep -q 'listening on' "$logf"; then
+        stop_server "$pid"
+        die "server did not start (see $logf)"
+      fi
       ;;
   esac
   check_server "$url" || ok=0

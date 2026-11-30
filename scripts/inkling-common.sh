@@ -61,7 +61,7 @@ print(json.dumps({"model": "inkling-2-mini", "max_tokens": 1500, "messages": [{"
 # "drafted", also fails unless the reply used a speculative drafter.
 check_reply() {
   python3 -I -c '
-import json, sys
+import json, re, sys
 r = json.load(sys.stdin)
 if "choices" not in r:
     sys.exit(f"server error: {r}")
@@ -73,7 +73,7 @@ print(f"prompt {pp:.0f} tok/s, generation {tg:.1f} tok/s")
 want, drafted = sys.argv[1], sys.argv[2]
 if not content:
     sys.exit("empty reply")
-if want and want not in content.lower():
+if want and not re.search(rf"\b{re.escape(want)}\b", content.lower()):
     sys.exit(f"expected the reply to mention {want!r}")
 if drafted and not t.get("draft_n"):
     sys.exit("the drafter was not used")

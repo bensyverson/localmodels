@@ -79,7 +79,7 @@ The serve script adds `--idle-release off` to the command above and listens on 8
 - Not tested: long real sessions, a context near 256k, concurrent requests, image quality.
 - It is a second third-party binary, from a different vendor.
 
-To remove the trial: delete `~/models/runtimes/splash-1.7.4`, `~/models/Inkling-2-Mini/dflash2` and `~/Library/Application Support/Splash`.
+To remove Splash: delete `~/models/runtimes/splash*`, `~/models/Inkling-2-Mini/dflash2` and `~/Library/Application Support/Splash`. Since its adoption that removes the default route, so switch to `serve-llamacpp.sh`.
 
 ## nanoattention, not run
 
