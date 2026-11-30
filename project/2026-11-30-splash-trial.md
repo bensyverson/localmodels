@@ -2,7 +2,7 @@
 
 2026-11-30. Trial on the 48 GB M5 Pro (20-core GPU, macOS 27.2.1) from `2026-11-20-inkling-2-mini-on-apple-silicon.md`, prompted by a post about [nanoattention](https://github.com/justrach/nanoattention).
 
-**Outcome:** [Splash](https://github.com/incoai/splash) 1.7.4, with its DFlash2 drafter and our existing model file, generated about 3–4x faster and read long prompts 4–6x faster than our setup, and its output matched ours as closely as ours matches itself. Not yet adopted: the OpenCode config and serve script are unchanged.
+**Outcome:** [Splash](https://github.com/incoai/splash) 1.7.4, with its DFlash2 drafter and our existing model file, generated about 3–4x faster and read long prompts 4–6x faster than our setup, and its output matched ours as closely as ours matches itself. **Adopted the same day as the default route** (`scripts/setup-inkling-2-mini.sh`, `serve-inkling-2-mini.sh`, OpenCode provider `splash`, port 8080); the llama.cpp routes are the fallbacks. In the tables below, "our setup" and "llama-server" mean what is now `-llamacpp`.
 
 ## What we ran
 
@@ -68,12 +68,15 @@ Other checks, all smoke tests:
 - Splash's engine process had a 22 GB footprint after the benchmark, plus 0.4 GB for its Python server (`footprint <pid>`). We have no like-for-like figure for llama-server: `footprint` reported 7.4 GB, which evidently leaves out most of the model; its projected GPU use is 25.7 GB (2026-11-20 finding 12).
 - Splash creates `~/Library/Application Support/Splash` (11 MB) and by default uses up to 32 GiB of temporary SSD cache (`--max-cache-disk`).
 
-## Before adopting
+## The adopted setup
+
+The serve script adds `--idle-release off` to the command above and listens on 8080. Setup was run end to end into scratch directories (fresh runtime and drafter; model and projector cloned, not downloaded) and then for real; `verify` requires a drafted reply and a correct image answer. One OpenCode task on the real config passed in 26 s. Both engines answer `/health` on the same port, so the setup scripts tell them apart by Splash's `/status`.
+
+## Open points, as of adoption
 
 - Greedy and seeded output varies between runs under the default `--verify-rows auto`.
-- By default it frees the weights after 10 idle minutes and reloads on the next request (`--idle-release`; from its docs, not tested).
+- By default it frees the weights after 10 idle minutes and reloads on the next request (`--idle-release`; from its docs, not tested); the serve script turns that off.
 - Not tested: long real sessions, a context near 256k, concurrent requests, image quality.
-- It would need what our setup has: a pinned download step, a serve script, a `verify` step and an OpenCode provider on port 8000.
 - It is a second third-party binary, from a different vendor.
 
 To remove the trial: delete `~/models/runtimes/splash-1.7.4`, `~/models/Inkling-2-Mini/dflash2` and `~/Library/Application Support/Splash`.

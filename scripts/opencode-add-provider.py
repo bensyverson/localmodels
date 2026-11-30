@@ -5,11 +5,13 @@ Merges into the existing config (other providers, plugins and models are kept)
 and makes one dated backup per day before the first change.
 
 Usage:
-  python3 -I scripts/opencode-add-provider.py CONFIG PROVIDER_ID BASE_URL MODEL_ID NAME CONTEXT [OUTPUT] [--image]
+  python3 -I scripts/opencode-add-provider.py CONFIG PROVIDER_ID BASE_URL MODEL_ID NAME CONTEXT [OUTPUT] [--image] [--provider-name NAME]
+  --provider-name is the label OpenCode shows for the provider (default: PROVIDER_ID).
   --image declares image input (the server must load a vision projector, --mmproj).
 Example:
   python3 -I scripts/opencode-add-provider.py ~/.config/opencode/opencode.json \\
-      llamacpp http://127.0.0.1:8080/v1 inkling-2-mini "Inkling 2 Mini" 262144 --image
+      splash http://127.0.0.1:8080/v1 inkling-2-mini "Inkling 2 Mini" 262144 --image \\
+      --provider-name "Splash (local)"
 """
 
 import datetime
@@ -23,12 +25,20 @@ SCHEMA = "https://opencode.ai/config.json"
 
 
 IMAGE_FLAG = "--image"
+NAME_FLAG = "--provider-name"
 
 
 def main():
     args = sys.argv[1:]
     image = IMAGE_FLAG in args
     args = [a for a in args if a != IMAGE_FLAG]
+    provider_name = None
+    if NAME_FLAG in args:
+        at = args.index(NAME_FLAG)
+        if at + 1 == len(args):
+            sys.exit(__doc__)
+        provider_name = args[at + 1]
+        del args[at:at + 2]
     if len(args) not in (6, 7):
         sys.exit(__doc__)
     path, provider_id, base_url, model_id, name, context = args[:6]
@@ -47,7 +57,7 @@ def main():
     provider = cfg.setdefault("provider", {}).setdefault(provider_id, {})
     provider.update({
         "npm": "@ai-sdk/openai-compatible",
-        "name": "llama.cpp (local)",
+        "name": provider_name or provider_id,
         "options": {"baseURL": base_url, "apiKey": "local"},
     })
     model = {

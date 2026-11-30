@@ -4,6 +4,8 @@
 
 **Outcome:** Unsloth's own GGUF, unmodified, on Unsloth's prebuilt llama.cpp (release `b12649-mix-c7059d6`, bumped from `b12588-mix-c0c3de8` on 2026-11-24, finding 12), at 256k context with q8_0 KV cache and ubatch 256. That runs the original NVFP4 expert weights on the GPU: mean KLD 0.0017 against a CPU run of the same weights (measured on `b12588`; not re-run on `b12649`), ~500 tok/s prompt and ~30 tok/s generation on an empty context, and ~25.7 GB of the ~38.3 GB Metal limit, with the vision projector loaded. Set up by `scripts/setup-inkling-2-mini.sh`.
 
+> Superseded as the default on 2026-11-30: the default route is now Splash (`2026-11-30-splash-trial.md`). What this doc calls the default route is `scripts/setup-inkling-2-mini-llamacpp.sh` and `serve-inkling-2-mini-llamacpp.sh`; read `setup-inkling-2-mini.sh` below as the former.
+
 We got there by first building our own route, upstream-adjacent llama.cpp plus re-quantizing the experts, and measuring it. That route survives as `scripts/setup-inkling-2-mini-from-source.sh` (no third-party binaries), and is the fallback.
 
 ## Machine and setup

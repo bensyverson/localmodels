@@ -1,6 +1,6 @@
 #!/bin/zsh
 # Compares Inkling 2 Mini generation speed with and without the dspark drafter.
-# Starts serve-inkling-2-mini.sh three ways (no drafter, DRAFT_N=2, DRAFT_N=3),
+# Starts serve-inkling-2-mini-llamacpp.sh three ways (no drafter, DRAFT_N=2, DRAFT_N=3),
 # sends the same three 600-token coding prompts (seed 1) to each, and prints the
 # projected Metal memory, generation tok/s and draft acceptance. Stop any running
 # llama-server first; this is exclusive GPU time (~5 min). Run it twice, or
@@ -12,10 +12,10 @@
 MODELS_DIR=${MODELS_DIR:-$HOME/models/Inkling-2-Mini}
 DRAFT=${DRAFT:-$MODELS_DIR/dspark-Inkling-2-Mini-Q8_0.gguf}
 PORT=${PORT:-8080}
-SERVE=$(cd "$(dirname "$0")" && pwd)/serve-inkling-2-mini.sh
+SERVE=$(cd "$(dirname "$0")" && pwd)/serve-inkling-2-mini-llamacpp.sh
 LOGDIR=$(mktemp -d)
 
-pgrep -f llama-server >/dev/null && { echo "error: a llama-server is running; stop it first" >&2; exit 1; }
+pgrep -f 'llama-server|engine/splash' >/dev/null && { echo "error: a model server is running; stop it first" >&2; exit 1; }
 [ -f "$DRAFT" ] || { echo "error: no drafter at $DRAFT" >&2; exit 1; }
 
 prompts=(

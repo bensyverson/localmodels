@@ -12,7 +12,7 @@ Format: one dated H2 per entry, a headline, then what it is, why it's parked, an
 
 ## 2026-11-20 Replace Unsloth's binary with upstream llama.cpp
 
-The default Inkling 2 Mini route runs a third-party, ad-hoc-signed prebuilt (Unsloth's `b12649-mix-c7059d6`) because upstream lacks three things it has: Metal NVFP4 kernels (unslothai#330), chunked Inkling attention (unslothai#385) and the loop-scale fix (#32704). Upstream already loads the same weights from Unsloth's `Mainline_Support/` files. Un-park when all three are in a llama.cpp release; then switch to a source build plus the `Mainline_Support` file, and re-run `bench` and an evaluate against the numbers in `2026-11-20-inkling-2-mini-on-apple-silicon.md`.
+The llama.cpp Inkling 2 Mini route (a fallback since 2026-11-30, when Splash became the default) runs a third-party, ad-hoc-signed prebuilt (Unsloth's `b12649-mix-c7059d6`) because upstream lacks three things it has: Metal NVFP4 kernels (unslothai#330), chunked Inkling attention (unslothai#385) and the loop-scale fix (#32704). Upstream already loads the same weights from Unsloth's `Mainline_Support/` files. Un-park when all three are in a llama.cpp release; then switch to a source build plus the `Mainline_Support` file, and re-run `bench` and an evaluate against the numbers in `2026-11-20-inkling-2-mini-on-apple-silicon.md`.
 
 ## 2026-11-20 Building Unsloth's llama.cpp fork from source
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Fallback: sets up Inkling 2 Mini for OpenCode on an Apple Silicon Mac from source.
-# The default route is scripts/setup-inkling-2-mini.sh (Unsloth's prebuilt runtime);
+# The default route is scripts/setup-inkling-2-mini.sh (Splash);
 # use this one to avoid third-party binaries or if that runtime breaks. It
 # builds a patched llama.cpp, downloads Unsloth's GGUF, re-quantizes its NVFP4
 # experts to Q4_K with an importance matrix (Metal can't run NVFP4), points the
@@ -88,8 +88,8 @@ finish() { mv "$(partial "$1")" "$1" && recipe >"$1.recipe"; }
 
 # GPU-heavy steps OOM if the server is also holding ~33 GB of Metal memory.
 require_no_server() {
-  if pgrep -f 'llama-server' >/dev/null; then
-    die "a llama-server is running; stop it first (pkill -f llama-server)"
+  if pgrep -f 'llama-server|engine/splash' >/dev/null; then
+    die "a model server is running; stop it first"
   fi
 }
 
@@ -259,6 +259,9 @@ step_verify() {
   log "Verifying the server answers a chat request"
   local url="http://127.0.0.1:$PORT" pid="" logf="$MODELS_DIR/logs/verify-server.log"
   mkdir -p "$MODELS_DIR/logs"
+  if curl -sf "$url/status" 2>/dev/null | grep -q '"schema_version"'; then
+    die "Splash is on port $PORT; stop it first, or set PORT"
+  fi
   if curl -sf "$url/health" >/dev/null; then
     echo "using the server already on port $PORT"
   else

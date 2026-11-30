@@ -1,59 +1,49 @@
 #!/bin/zsh
-# Serves Inkling 2 Mini over an OpenAI-compatible API for OpenCode
-# (provider "llamacpp" in ~/.config/opencode/opencode.json).
+# Serves Inkling 2 Mini with Splash over an OpenAI-compatible API for OpenCode
+# (provider "splash" in ~/.config/opencode/opencode.json).
 #
-# Set up by scripts/setup-inkling-2-mini.sh; the why behind every default is in
-# project/2026-11-20-inkling-2-mini-on-apple-silicon.md. In short:
-# - Unsloth's llama.cpp build has Metal NVFP4 kernels, so it runs Unsloth's GGUF
-#   with the original NVFP4 experts on the GPU, no re-quantizing.
-# - UB=256 and q8_0 KV: at 256k context that projects to ~25.7 GB of the ~38.3 GB
-#   Metal limit on a 48 GB Mac (with the projector). CTX=393216 (~30.3 GB) also
-#   fits; 512k is unmeasured on this build.
-# - Sampling follows Unsloth's recommendation (temperature 1.0, no truncation);
-#   OpenCode may override temperature per request.
-# - --metrics serves Prometheus counters at /metrics (counts and rates, no
-#   prompt content); the server only listens on 127.0.0.1. /slots shows the
-#   request in flight.
-# - --mmproj loads the vision projector (mmproj-F16.gguf, 0.64 GB), so OpenCode
-#   can send images. Without it llama-server rejects them with "image input is
-#   not supported". MMPROJ= (empty) serves text only.
+# Set up by scripts/setup-inkling-2-mini.sh; measurements are in
+# project/2026-11-30-splash-trial.md. In short:
+# - Splash drafts tokens with DFlash2, on Unsloth's GGUF and vision projector,
+#   the same files the llama.cpp fallback serves.
+# - CTX=262144, and MAX_MEMORY=28G caps Metal allocations so other work has room
+#   (Splash would otherwise take nearly the whole GPU limit).
+# - IDLE_RELEASE=off keeps the weights loaded; Splash's own default frees them
+#   after 10 idle minutes. Set IDLE_RELEASE=10m to get the memory back.
+# - KV cache is Splash's default int8. Sampling defaults are the model's
+#   (temperature 1.0, no truncation); requests may override them.
+# - Greedy and seeded replies can differ from run to run (--verify-rows auto).
+# - Splash keeps a temporary SSD cache (up to 32 GiB, --max-cache-disk) and
+#   some state in ~/Library/Application Support/Splash.
+# - Port 8080, like the llama.cpp fallback: only one of them runs at a time.
 #
-# - DRAFT=<dspark gguf> adds speculative decoding (DRAFT_N sets the depth). It
-#   gained ~7% on average for +2.7 GB, within noise, so it is off by default;
-#   scripts/bench-inkling-2-mini-spec.sh compares.
-#
-# Override with env vars, e.g. CTX=393216 ./serve-inkling-2-mini.sh
+# Override with env vars, e.g. CTX=131072 ./serve-inkling-2-mini.sh; MMPROJ=
+# (empty) serves text only. Extra arguments go to `splash serve`.
 # Keep the context limit in the OpenCode config in sync with CTX.
 
-LLAMA_BIN=${LLAMA_BIN:-$HOME/models/runtimes/unsloth-llama.cpp}
+SPLASH_DIR=${SPLASH_DIR:-$HOME/models/runtimes/splash}
 MODELS_DIR=${MODELS_DIR:-$HOME/models/Inkling-2-Mini}
 MODEL=${MODEL:-$MODELS_DIR/Inkling-2-Mini-UD-Q4_K_XL.gguf}
-CTX=${CTX:-262144}
-KV=${KV:-q8_0}
-UB=${UB:-256}
-PORT=${PORT:-8080}
 MMPROJ=${MMPROJ-$MODELS_DIR/mmproj-F16.gguf}
-DRAFT=${DRAFT-} # speculative drafter, e.g. $MODELS_DIR/dspark-Inkling-2-Mini-Q8_0.gguf
-DRAFT_N=${DRAFT_N:-2}
+DRAFT=${DRAFT:-$MODELS_DIR/dflash2}
+CTX=${CTX:-262144}
+MAX_MEMORY=${MAX_MEMORY:-28G}
+IDLE_RELEASE=${IDLE_RELEASE:-off}
+PORT=${PORT:-8080}
 
-vision=()
+vision=(--language-only)
 [ -z "$MMPROJ" ] || vision=(--mmproj "$MMPROJ")
-draft=()
-[ -z "$DRAFT" ] || draft=(--model-draft "$DRAFT" --spec-type draft-dspark
-  --spec-draft-n-max "$DRAFT_N" --n-gpu-layers-draft 99)
 
-exec "$LLAMA_BIN/llama-server" \
-  -m "$MODEL" \
-  -a inkling-2-mini \
-  -c "$CTX" \
-  -ctk "$KV" -ctv "$KV" \
-  -fa on \
-  -np 1 \
-  -ub "$UB" \
-  -ngl 99 \
-  --temp 1.0 --top-p 1.0 --top-k 0 --min-p 0.0 \
-  --metrics \
+# Everything is already on disk, so nothing is fetched from the Hub.
+export HF_HUB_OFFLINE=1 PYTHONDONTWRITEBYTECODE=1
+exec "$SPLASH_DIR/python/bin/python3" "$SPLASH_DIR/install/launcher.py" serve \
+  --model local/inkling-2-mini \
+  --served-model-name inkling-2-mini \
+  --model-dir "$MODEL" \
   "${vision[@]}" \
-  "${draft[@]}" \
+  --draft-model "$DRAFT" \
+  --max-context "$CTX" \
+  --max-memory "$MAX_MEMORY" \
+  --idle-release "$IDLE_RELEASE" \
   --host 127.0.0.1 --port "$PORT" \
   "$@"
