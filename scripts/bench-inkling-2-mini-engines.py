@@ -10,9 +10,10 @@ tok/s = (output tokens - 1) / time from first to last token.
 
 Suites:
   gen    four 700-token replies (three code, one prose), seed 1, temperature 1.0
-  depth  prompts of about 4k, 16k and 64k tokens, then a follow-up turn on each
+  depth  prompts of about 5k, 20k and 82k tokens, then a follow-up turn on each
   code   ten small functions at temperature 0, checked by running asserts under
-         sandbox-exec (no network, no writes). A smoke test, not a quality score.
+         sandbox-exec (no network, writes or signals to other processes). A smoke
+         test, not a quality score.
 
 Each result records the 1-minute load average, since other work moves the numbers.
 Run with only the server under test loaded on the GPU.
@@ -132,13 +133,17 @@ def suite_depth(run):
 
 
 def passes(code, asserts):
-    profile = "(version 1)(allow default)(deny network*)(deny file-write*)"
+    profile = ("(version 1)(allow default)(deny network*)(deny file-write*)"
+               "(deny signal)(allow signal (target same-sandbox))")
+    # The code can exit with status 0 before the asserts, so require proof they ran.
+    done = uuid.uuid4().hex
+    program = f"{code}\n{asserts}\nprint('{done}', flush=True)"
     try:
-        result = subprocess.run(["sandbox-exec", "-p", profile, sys.executable, "-I", "-B", "-c", code + "\n" + asserts],
+        result = subprocess.run(["sandbox-exec", "-p", profile, sys.executable, "-I", "-B", "-c", program],
                                 capture_output=True, timeout=30, cwd="/")
     except subprocess.TimeoutExpired:
         return False
-    return result.returncode == 0
+    return result.returncode == 0 and done.encode() in result.stdout
 
 
 def suite_code(run):

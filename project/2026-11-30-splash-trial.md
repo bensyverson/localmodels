@@ -2,7 +2,7 @@
 
 2026-11-30. Trial on the 48 GB M5 Pro (20-core GPU, macOS 27.2.1) from `2026-11-20-inkling-2-mini-on-apple-silicon.md`, prompted by a post about [nanoattention](https://github.com/justrach/nanoattention).
 
-**Outcome:** [Splash](https://github.com/incoai/splash) 1.7.4, with its DFlash2 drafter and our existing model file, generated about 3–4x faster and read long prompts 4–6x faster than our setup, and its output matched ours as closely as ours matches itself. **Adopted the same day as the default route** (`scripts/setup-inkling-2-mini.sh`, `serve-inkling-2-mini.sh`, OpenCode provider `splash`, port 8080); the llama.cpp routes are the fallbacks. In the tables below, "our setup" and "llama-server" mean what is now `-llamacpp`.
+**Outcome:** [Splash](https://github.com/incoai/splash) 1.7.4, with its DFlash2 drafter and our existing model file, generated about 3–4x faster on short prompts (2–3x in the depth suite) and read long prompts 4–6x faster than our setup, and its output matched ours as closely as ours matches itself. **Adopted the same day as the default route** (`scripts/setup-inkling-2-mini.sh`, `serve-inkling-2-mini.sh`, OpenCode provider `splash`, port 8080); the llama.cpp routes are the fallbacks. In the tables below, "our setup" and "llama-server" mean what is now `-llamacpp`.
 
 ## What we ran
 
@@ -18,7 +18,7 @@ HF_HUB_OFFLINE=1 "$R/python/bin/python3" "$R/install/launcher.py" serve \
   --draft-model "$M/dflash2" --max-context 256K --max-memory 28G --port 8000
 ```
 
-`--max-memory 28G` keeps it near our footprint; by default it takes almost the whole GPU limit. Its startup log reported weights `original`, KV cache `int8`, activations `bf16`. llama-server ran from `scripts/serve-inkling-2-mini.sh` (b12649, q8_0 KV).
+`--max-memory 28G` keeps it near our footprint; by default it takes almost the whole GPU limit. Its startup log reported weights `original`, KV cache `int8`, activations `bf16`. llama-server ran from `scripts/serve-inkling-2-mini.sh`, since renamed `serve-inkling-2-mini-llamacpp.sh` (b12649, q8_0 KV).
 
 **Conditions were not quiet.** Rust builds ran throughout, with 1-minute load averages of 7–36. The gaps are far larger than the noise, but treat single figures as ±20%.
 
@@ -55,7 +55,7 @@ Splash's API returns no token probabilities, so KL divergence can't be run again
 | 19k and 72k tokens | 97.77% of 583 | 97.90% of 571 |
 | Misses where llama-server's pick led by over 1 nat | 0 | 0 |
 
-So int8 KV and Splash's kernels show no detectable drift here, including at depth. Limits: greedy only, replies of at most 300 tokens, nothing past 72k, and it measures agreement with our setup, not task quality.
+So int8 KV and Splash's kernels show no detectable drift here, including at depth. Limits: greedy only, replies of at most 300 tokens, nothing past 72k, positions where llama-server predicted a control token are not counted, and it measures agreement with our setup, not task quality.
 
 Other checks, all smoke tests:
 

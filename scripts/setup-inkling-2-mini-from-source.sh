@@ -88,7 +88,7 @@ finish() { mv "$(partial "$1")" "$1" && recipe >"$1.recipe"; }
 
 # GPU-heavy steps OOM if the server is also holding ~33 GB of Metal memory.
 require_no_server() {
-  if pgrep -f 'llama-server|engine/splash' >/dev/null; then
+  if pgrep -f 'llama-server|engine/splash|install/launcher\.py serve' >/dev/null; then
     die "a model server is running; stop it first"
   fi
 }

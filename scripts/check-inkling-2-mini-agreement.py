@@ -36,7 +36,7 @@ QUESTIONS = (
     "Translate into French and then German: 'The meeting was moved to Thursday because the room was double booked.'",
     "Write a bash script that finds the ten largest files under a directory, with safe quoting.",
 )
-LONG_PROMPT_CHARS = (55_000, 200_000)  # about 15k and 55k tokens
+LONG_PROMPT_CHARS = (55_000, 200_000)  # about 19k and 72k tokens
 
 
 def post(url, body):

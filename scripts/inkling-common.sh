@@ -5,8 +5,9 @@ log() { printf '\n==> %s\n' "$*"; }
 die() { printf 'error: %s\n' "$*" >&2; exit 1; }
 need() { command -v "$1" >/dev/null 2>&1 || die "missing $1 ($2)"; }
 
-# Process patterns of every engine that holds the model on the GPU.
-INKLING_SERVERS='llama-server|engine/splash'
+# Process patterns of every engine that holds, or is about to hold, the model on
+# the GPU. Splash's launcher prepares the model before it execs the server.
+INKLING_SERVERS='llama-server|engine/splash|install/launcher\.py serve'
 
 require_no_server() {
   if pgrep -f "$INKLING_SERVERS" >/dev/null; then

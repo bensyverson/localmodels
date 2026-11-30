@@ -10,7 +10,7 @@
 #   context and ubatch 512 the server exceeds Metal's ~38 GB limit on a 48 GB Mac.
 # - q8_0 KV cache halves the cache (8.4 -> 4.5 GB at 256k).
 #
-# Override with env vars, e.g. CTX=131072 KV=f16 ./serve-inkling-2-mini.sh
+# Override with env vars, e.g. CTX=131072 KV=f16 ./serve-inkling-2-mini-from-source.sh
 # Keep the context limit in the OpenCode config in sync with CTX.
 
 LLAMA_DIR=${LLAMA_DIR:-$HOME/git/llama.cpp-pr32695}

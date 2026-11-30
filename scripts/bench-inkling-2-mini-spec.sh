@@ -15,7 +15,7 @@ PORT=${PORT:-8080}
 SERVE=$(cd "$(dirname "$0")" && pwd)/serve-inkling-2-mini-llamacpp.sh
 LOGDIR=$(mktemp -d)
 
-pgrep -f 'llama-server|engine/splash' >/dev/null && { echo "error: a model server is running; stop it first" >&2; exit 1; }
+pgrep -f 'llama-server|engine/splash|install/launcher\.py serve' >/dev/null && { echo "error: a model server is running; stop it first" >&2; exit 1; }
 [ -f "$DRAFT" ] || { echo "error: no drafter at $DRAFT" >&2; exit 1; }
 
 prompts=(
