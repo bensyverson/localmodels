@@ -2,7 +2,9 @@
 
 2026-12-04. Trial on the 48 GB M5 Pro (20-core GPU), following the plan in `2026-12-03-qwen4-35b-a3b-as-inkling-replacement.md`. Job task `SGVXng`.
 
-**Outcome:** Qwen4 was faster than Inkling at every context length we tried: 1.4–1.8x faster generating and 1.8–2.8x faster reading prompts. The gap widens with context. Both fit in the same 28 GB cap at 256k. On our smoke tests it did as well as Inkling or better: 29 of 30 code tasks against 28, and 6 of 6 OpenCode runs each, finished in about half the time. **Qwen4 is a viable replacement; switching the default is a separate decision** (see *Decision*). Neither server was left running.
+**Outcome:** Qwen4 was faster than Inkling at every context length we tried: 1.4–1.8x faster generating and 1.8–2.8x faster reading prompts. The gap widens with context. Both fit in the same 28 GB cap at 256k. On our smoke tests it did as well as Inkling or better: 29 of 30 code tasks against 28, and 6 of 6 OpenCode runs each, finished in 42% less total time (71 s against 122 s; no faster on the bugfix task). **Qwen4 is a viable replacement; switching the default is a separate decision** (see *Decision*). Neither server was left running.
+
+> Corrected 2026-12-04, after review: this first said the OpenCode runs finished "in about half the time". By the table they took 42% less time in total, and the bugfix task was a tie.
 
 ## What we ran
 
@@ -55,13 +57,13 @@ Other suites, with all runs pooled: one run of `gen` and three of `code` per mod
 
 `scripts/opencode-task-trial.py` (new; OpenCode 2.3.2, `opencode run --standalone --auto`) ran three tasks, twice per model. After each run, the script copies in a hidden check and runs it, along with the model's own tests. Every hidden check was confirmed to fail on the starting files and to pass with a reference solution.
 
-| Task | Inkling, seconds (run 1, run 2) | Qwen4, seconds |
+| Task | Inkling, seconds (run 1, run 2) | Qwen4, seconds (run 1, run 2) |
 |---|---|---|
 | `merge`: write `merge_intervals` with unittest tests | 27.0, 13.9 | 10.4, 8.0 |
 | `bugfix`: fix a planted off-by-one in `median` | 12.8, 7.3 | 12.5, 6.6 |
 | `feature`: add `--reverse` across two CLI modules, with tests | 32.0, 29.5 | 17.1, 16.5 |
 
-All 12 runs passed both their hidden check and the model's own tests. Both models left the shipped tests alone in the bugfix task, which the prompt required. Tool calls worked on Qwen4 with no parser problems, so the bugs seen in Qwen 3.5 and 3.6 didn't show up here. This is a smoke test, not a quality score: two runs of three easy tasks.
+All 12 runs passed both their hidden check and the model's own tests. Both models left the shipped tests alone in the bugfix task, which the prompt required. We checked this by comparing each run's `test_stats.py` with the original (`cmp`); the script now records this itself as `shipped_tests_untouched`. Tool calls worked on Qwen4 with no parser problems, so the bugs seen in Qwen 3.5 and 3.6 didn't show up here. This is a smoke test, not a quality score: two runs of three easy tasks.
 
 ## Memory and disk
 

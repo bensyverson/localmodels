@@ -9,7 +9,10 @@ Each task gets a fresh folder under --work (default: a temp dir) holding its
 starting files and a project opencode.json that defines one provider, "trial",
 for MODEL_ID at --url. OpenCode runs once per task (`opencode run --standalone
 --auto`), then this script checks the result itself by running a hidden test
-file it copies in afterwards, so the model cannot pass by editing the check.
+file it copies in afterwards, so the model cannot pass by editing the check. It
+also runs the model's own tests (a pass needs at least one test, none skipped),
+records whether the shipped test files were left as they were, and records a
+timeout as a failed row rather than stopping.
 
 Tasks:
   merge    write merge_intervals() in merge.py plus unittest tests, and run them
@@ -21,6 +24,7 @@ A smoke test of tool use, not a quality score: one run per task.
 import argparse
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -189,30 +193,66 @@ def run_task(name, task, args):
     write_files(root, task["files"])
     with open(os.path.join(root, "opencode.json"), "w") as f:
         json.dump(project_config(args.url, args.model), f, indent=2)
+    shipped = {rel: text for rel, text in task["files"].items() if os.path.basename(rel).startswith("test")}
     start = time.monotonic()
-    agent = subprocess.run(
-        ["opencode", "run", "--standalone", "--auto", "-m", f"trial/{args.model}", task["prompt"]],
-        # OpenCode finds the project (and its opencode.json) from $PWD, not
-        # from the process's working directory.
-        cwd=root, env={**os.environ, "PWD": root},
-        capture_output=True, text=True, timeout=args.timeout)
+    try:
+        agent = subprocess.run(
+            ["opencode", "run", "--standalone", "--auto", "-m", f"trial/{args.model}", task["prompt"]],
+            # OpenCode finds the project (and its opencode.json) from $PWD, not
+            # from the process's working directory.
+            cwd=root, env={**os.environ, "PWD": root},
+            capture_output=True, text=True, timeout=args.timeout)
+        opencode_exit, log = agent.returncode, agent.stdout + "\n--- stderr ---\n" + agent.stderr
+    except subprocess.TimeoutExpired as e:
+        opencode_exit, log = "timeout", f"timed out after {args.timeout} s\n{e.stdout or ''}"
     elapsed = time.monotonic() - start
     with open(os.path.join(root, "opencode.log"), "w") as f:
-        f.write(agent.stdout + "\n--- stderr ---\n" + agent.stderr)
+        f.write(log if isinstance(log, str) else log.decode("utf-8", "replace"))
+    untouched = all(read(root, rel) == text for rel, text in shipped.items())
     write_files(root, task["check"])
-    check = subprocess.run([sys.executable, "-m", "unittest", *[c[:-3] for c in task["check"]]],
-                           cwd=root, capture_output=True, text=True, timeout=120)
-    # The model's own tests, wherever it put them: discover skips folders that
-    # are not packages.
-    own_tests = sorted(os.path.relpath(os.path.join(d, f), root)
-                       for d, _, names in os.walk(root) for f in names
-                       if f.startswith("test") and f.endswith(".py"))
-    own = subprocess.run([sys.executable, "-m", "unittest", *own_tests],
-                         cwd=root, capture_output=True, text=True, timeout=120)
+    check_passed, _ = run_tests(root, [c[:-3] for c in task["check"]])
+    own_passed, own_summary = run_tests(root, own_test_files(root))
     return {"label": args.label, "task": name, "seconds": round(elapsed, 1),
-            "opencode_exit": agent.returncode, "check_passed": check.returncode == 0,
-            "all_tests_passed": own.returncode == 0,
-            "tests_line": (own.stderr.strip().splitlines() or [""])[-3:], "dir": root}
+            "opencode_exit": opencode_exit, "check_passed": check_passed,
+            "all_tests_passed": own_passed, "shipped_tests_untouched": untouched,
+            "tests_line": own_summary, "dir": root}
+
+
+def read(root, rel):
+    try:
+        with open(os.path.join(root, rel)) as f:
+            return f.read()
+    except OSError:
+        return None
+
+
+def own_test_files(root):
+    """The model's own test files, wherever it put them (discover skips folders
+    that are not packages), leaving out hidden folders and installed packages."""
+    found = []
+    for folder, dirs, names in os.walk(root):
+        dirs[:] = [d for d in dirs if not d.startswith(".") and d not in ("__pycache__", "node_modules")]
+        found += [os.path.relpath(os.path.join(folder, f), root)
+                  for f in names if f.startswith("test") and f.endswith(".py")]
+    return sorted(found)
+
+
+def run_tests(root, targets):
+    """Runs unittest on targets; passes only if at least one test ran and none
+    failed or was skipped. Parsed from the summary, since unittest exits 0 on zero
+    tests before Python 3.12."""
+    if not targets:
+        return False, ["no test files"]
+    try:
+        result = subprocess.run([sys.executable, "-m", "unittest", *targets],
+                                cwd=root, capture_output=True, text=True, timeout=120)
+    except subprocess.TimeoutExpired:
+        return False, ["tests timed out after 120 s"]
+    lines = result.stderr.strip().splitlines()
+    ran = re.search(r"^Ran (\d+) tests?", result.stderr, re.M)
+    passed = (result.returncode == 0 and ran is not None and int(ran.group(1)) > 0
+              and bool(lines) and lines[-1] == "OK")
+    return passed, lines[-3:]
 
 
 def main():

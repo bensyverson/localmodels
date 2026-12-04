@@ -153,15 +153,15 @@ def tokens(base, text):
 
 
 def fit(base, text, target):
-    """Returns the longest prefix of text within 0.5% under target tokens."""
-    size = int(target * 3.5)
+    """Returns a prefix of text within 0.5% under target tokens."""
+    size = min(int(target * 3.5), len(text))
     for _ in range(12):
-        if size > len(text):
-            sys.exit(f"sweep corpus too short for {target} tokens")
         count = tokens(base, text[:size])
         if target * 0.995 <= count <= target:
             return text[:size]
-        size = int(size * target * 0.9975 / count)
+        if count < target and size == len(text):
+            sys.exit(f"sweep corpus too short for {target} tokens")
+        size = min(int(size * target * 0.9975 / count), len(text))
     sys.exit(f"could not size a prompt of {target} tokens")
 
 
@@ -177,7 +177,8 @@ def sweep(base, window):
                 # A fresh first line keeps any prefix cache from skipping the work.
                 body = fit(base, f"Session {uuid.uuid4()}\n\n{text}", target)
                 messages = user(f"{body}\n\nSummarize what this code does.")
-            run("sweep", f"{depth}", messages, max_tokens=SWEEP_OUTPUT, temperature=1.0, seed=1)
+            # Named for the target, which the window may have capped.
+            run("sweep", f"{target}", messages, max_tokens=SWEEP_OUTPUT, temperature=1.0, seed=1)
     return suite_sweep
 
 
