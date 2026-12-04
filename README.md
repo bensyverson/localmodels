@@ -32,8 +32,13 @@ Two fallbacks run on llama.cpp. `scripts/setup-inkling-2-mini-llamacpp.sh` uses 
 
 - [project/2026-11-20-inkling-2-mini-on-apple-silicon.md](project/2026-11-20-inkling-2-mini-on-apple-silicon.md): what we learned setting up Inkling 2 Mini, with every measurement
 - [project/2026-11-30-splash-trial.md](project/2026-11-30-splash-trial.md): why Splash is the default, with its speed and quality measurements
+- [project/2026-12-04-qwen4-splash-trial.md](project/2026-12-04-qwen4-splash-trial.md): Qwen4 35B-A3B against Inkling 2 Mini on Splash, with speed by context length
 - [scripts/](scripts/): setup, serve and inspection tools
+
+## Traps
+
+- **`opencode run` says "Model unavailable" for a model in the project's `opencode.json`** → OpenCode finds the project from `$PWD`, not the working directory; set `PWD` when launching it from a script. (confirmed 2026-12-04)
 
 ## Author and license
 
-By Ben Syverson. No license has been chosen yet.
+By Ben Syverson. MIT licensed; see [LICENSE](LICENSE).

@@ -3,6 +3,7 @@
 
 Usage: bench-inkling-2-mini-engines.py --url http://127.0.0.1:8080 --label NAME
            [--model inkling-2-mini] [--suite gen,depth,code] [--out FILE.jsonl]
+           [--window 262144]
 
 Everything is timed on the client from a streamed reply, the same way for every
 engine: prompt tok/s = uncached prompt tokens / time to first token, generation
@@ -14,6 +15,12 @@ Suites:
   code   ten small functions at temperature 0, checked by running asserts under
          sandbox-exec (no network, writes or signals to other processes). A smoke
          test, not a quality score.
+  sweep  (not in the default) prompts of about 0, 64k, 128k and 256k tokens of
+         the model's own tokenizer, each with a 400-token reply. Each prompt is
+         sized with the server's /tokenize to within 0.5% under its target, so two
+         models with different tokenizers read the same number of their own
+         tokens. The largest is --window (the server's context limit) less the
+         reply and 1024 tokens of room for the chat template.
 
 Each result records the 1-minute load average, since other work moves the numbers.
 Run with only the server under test loaded on the GPU.
@@ -33,6 +40,11 @@ CORPUS_FILES = ("src/llama-model.cpp", "convert_hf_to_gguf.py", "common/arg.cpp"
                 "src/llama-graph.cpp", "common/chat.cpp")
 CHARS_PER_TOKEN = 3.5
 DEPTHS = (4096, 16384, 65536)
+# The sweep needs about 1M characters: the depth corpus plus four more files.
+SWEEP_FILES = CORPUS_FILES + ("ggml/src/ggml-cpu/ops.cpp", "tools/server/server-context.cpp",
+                              "tools/mtmd/mtmd.cpp", "tests/test-chat.cpp")
+SWEEP_DEPTHS = (0, 65536, 131072, 262144)
+SWEEP_OUTPUT = 400
 
 GEN_PROMPTS = {
     "iso8601": "Write a Python function that parses an ISO 8601 date string without any libraries, with docstring and three tests.",
@@ -109,9 +121,9 @@ def suite_gen(run):
         run("gen", name, user(prompt), max_tokens=700, temperature=1.0, seed=1)
 
 
-def corpus():
+def corpus(files=CORPUS_FILES):
     parts = []
-    for path in CORPUS_FILES:
+    for path in files:
         url = f"https://raw.githubusercontent.com/ggml-org/llama.cpp/{CORPUS_REF}/{path}"
         with urllib.request.urlopen(url, timeout=60) as response:
             parts.append(response.read().decode("utf-8", "replace"))
@@ -130,6 +142,43 @@ def suite_depth(run):
         messages += [{"role": "assistant", "content": first["text"] or "(no answer)"},
                      {"role": "user", "content": "Name three functions from it."}]
         run("followup", f"{depth}", messages, max_tokens=200, temperature=1.0, seed=1)
+
+
+def tokens(base, text):
+    """Counts text's tokens with the server's /tokenize (Splash and llama-server)."""
+    request = urllib.request.Request(base + "/tokenize", json.dumps({"content": text}).encode(),
+                                     {"Content-Type": "application/json"})
+    with urllib.request.urlopen(request, timeout=300) as response:
+        return len(json.loads(response.read())["tokens"])
+
+
+def fit(base, text, target):
+    """Returns the longest prefix of text within 0.5% under target tokens."""
+    size = int(target * 3.5)
+    for _ in range(12):
+        if size > len(text):
+            sys.exit(f"sweep corpus too short for {target} tokens")
+        count = tokens(base, text[:size])
+        if target * 0.995 <= count <= target:
+            return text[:size]
+        size = int(size * target * 0.9975 / count)
+    sys.exit(f"could not size a prompt of {target} tokens")
+
+
+def sweep(base, window):
+    def suite_sweep(run):
+        text = corpus(SWEEP_FILES)
+        for depth in SWEEP_DEPTHS:
+            # The largest depth is the window, less the reply and room for the chat template.
+            target = min(depth, window - SWEEP_OUTPUT - 1024)
+            if depth == 0:
+                messages = user(GEN_PROMPTS["intervals"])
+            else:
+                # A fresh first line keeps any prefix cache from skipping the work.
+                body = fit(base, f"Session {uuid.uuid4()}\n\n{text}", target)
+                messages = user(f"{body}\n\nSummarize what this code does.")
+            run("sweep", f"{depth}", messages, max_tokens=SWEEP_OUTPUT, temperature=1.0, seed=1)
+    return suite_sweep
 
 
 def passes(code, asserts):
@@ -161,8 +210,9 @@ def main():
     parser.add_argument("--model", default="inkling-2-mini")
     parser.add_argument("--suite", default="gen,depth,code")
     parser.add_argument("--out")
+    parser.add_argument("--window", type=int, default=262144, help="the server's context limit")
     args = parser.parse_args()
-    suites = {"gen": suite_gen, "depth": suite_depth, "code": suite_code}
+    suites = {"gen": suite_gen, "depth": suite_depth, "code": suite_code, "sweep": sweep(args.url, args.window)}
 
     def run(suite, name, messages, check=None, **options):
         result = chat(args.url, args.model, messages, **options)

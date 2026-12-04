@@ -13,6 +13,7 @@ Scripts and findings for running open-weight LLMs locally on Apple Silicon Macs 
 - [scripts/setup-inkling-2-mini-llamacpp.sh](scripts/setup-inkling-2-mini-llamacpp.sh) and [serve-inkling-2-mini-llamacpp.sh](scripts/serve-inkling-2-mini-llamacpp.sh): fallback on Unsloth's llama.cpp
 - [scripts/inkling-common.sh](scripts/inkling-common.sh): helpers the setup scripts share
 - [scripts/bench-inkling-2-mini-engines.py](scripts/bench-inkling-2-mini-engines.py) and [check-inkling-2-mini-agreement.py](scripts/check-inkling-2-mini-agreement.py): compare engines' speed and output
+- [scripts/opencode-task-trial.py](scripts/opencode-task-trial.py): runs small agentic coding tasks through OpenCode and checks the results, to compare models end to end
 - [scripts/setup-inkling-2-mini-from-source.sh](scripts/setup-inkling-2-mini-from-source.sh) and [serve-inkling-2-mini-from-source.sh](scripts/serve-inkling-2-mini-from-source.sh): fallback route with no third-party binaries
 - [scripts/opencode-add-provider.py](scripts/opencode-add-provider.py): merges a local model into an OpenCode config
 - [scripts/gguf-inspect.py](scripts/gguf-inspect.py): prints a GGUF's metadata and tensor-type census

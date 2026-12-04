@@ -4,6 +4,8 @@
 
 **Outcome:** worth a trial. It beats Inkling 2 Mini on almost every published agentic and coding benchmark, but every head-to-head number comes from the vendor or from API endpoints, not from our machine. **Splash supports it as of 1.7.6 (2026-12-04)**, with vision and a third-party DFlash2 drafter, so the trial is now job task `SGVXng`. Memory on the 48 GB Mac is the open risk.
 
+> Trial results, 2026-12-04: `2026-12-04-qwen4-splash-trial.md`. Qwen4 was faster at every context length we tried and at least as good on our smoke tests. The memory risk did not materialize: at 256k, both models fit the same 28G cap.
+
 > Corrected 2026-12-04: this doc first said Splash did not support Qwen4 (true of 1.7.5) and parked the trial in `backlog.md`. Splash 1.7.6 shipped Qwen4 the next day; see *Runtime support*.
 
 ## The model
