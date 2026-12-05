@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
-# Sets up Qwen4 35B-A3B for OpenCode on an Apple Silicon Mac using Splash, the
-# default route. Downloads a pinned, checksum-verified Splash release, Unsloth's
-# GGUF and vision projector at a pinned revision, and RadixArk's DFlash2
-# drafter, links the serve script and adds the model to OpenCode's "splash"
-# provider.
+# Sets up Qwen4 35B-A3B for OpenCode (and optionally pi, see the pi step) on an
+# Apple Silicon Mac using Splash, the default route. Downloads a pinned,
+# checksum-verified Splash release, Unsloth's GGUF and vision projector at a
+# pinned revision, and RadixArk's DFlash2 drafter, links the serve script and
+# adds the model to OpenCode's "splash" provider.
 #
 # Usage: scripts/setup-qwen4-35b-a3b.sh [step ...]
 #   Steps: check runtime download serve opencode verify
-#          bench               (optional, not part of "all")
+#          pi bench            (optional, not part of "all")
 #   No step, or "all", runs: check runtime download serve opencode verify
 #
 # Steps are idempotent; FORCE=1 redoes finished work. Every download is checked
@@ -26,6 +26,7 @@ REPO_ROOT=$(cd "$(dirname "$0")/.." && pwd)
 MODELS_DIR=${MODELS_DIR:-$HOME/models/Qwen4-35B-A3B}
 RUNTIMES_DIR=${RUNTIMES_DIR:-$HOME/models/runtimes}
 OPENCODE_CONFIG=${OPENCODE_CONFIG:-$HOME/.config/opencode/opencode.json}
+PI_CONFIG=${PI_CONFIG:-$HOME/.pi/agent/models.json}
 CTX=${CTX:-262144} # must match the serve script's CTX
 PORT=${PORT:-8080}
 FORCE=${FORCE:-0}
@@ -135,6 +136,17 @@ step_opencode() {
     --provider-name "Splash (local)"
 }
 
+# pi reads its endpoints from models.json. The thinking settings were verified
+# against the live server: it takes enable_thinking plus reasoning_effort (pi's
+# "qwen" format) and rejects reasoning_effort "off"; xhigh is opt-in for pi.
+step_pi() {
+  log "Adding $SERVED to the splash provider in $PI_CONFIG"
+  python3 -I "$REPO_ROOT/scripts/pi-add-provider.py" "$PI_CONFIG" splash \
+    "$URL/v1" "$SERVED" "Qwen4 35B-A3B (Splash, $((CTX / 1024))k)" "$CTX" 16384 \
+    --image --reasoning --provider-name "Splash (local)" \
+    --thinking-format qwen --thinking-levels '{"xhigh": "xhigh"}'
+}
+
 step_verify() {
   log "Verifying the server answers a chat and an image request, using the drafter"
   ensure_server verify "$SERVED"
@@ -155,7 +167,7 @@ if [ ${#steps[@]} -eq 0 ] || [ "${steps[0]}" = all ]; then
 fi
 for s in "${steps[@]}"; do
   case $s in
-    check | runtime | download | serve | opencode | verify | bench) "step_$s" ;;
+    check | runtime | download | serve | opencode | pi | verify | bench) "step_$s" ;;
     *) die "unknown step: $s (see the header of $0)" ;;
   esac
 done

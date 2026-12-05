@@ -1,8 +1,8 @@
 # localmodels
 
-Run open AI models on your own Mac, and use them from coding tools like OpenCode.
+Run open AI models on your own Mac, and use them from coding tools like OpenCode or pi.
 
-This repo holds the scripts and notes for getting open-weight language models running well on Apple Silicon Macs, with Splash or llama.cpp: which files to download, how to convert them so they run fast on the GPU, how to fit them into memory, and how to plug them into OpenCode. Each model gets a setup script and a dated write-up of what we measured.
+This repo holds the scripts and notes for getting open-weight language models running well on Apple Silicon Macs, with Splash or llama.cpp: which files to download, how to convert them so they run fast on the GPU, how to fit them into memory, and how to plug them into coding tools like OpenCode and pi. Each model gets a setup script and a dated write-up of what we measured.
 
 ## Install
 
@@ -18,6 +18,7 @@ brew install uv opencode
 scripts/setup-qwen4-35b-a3b.sh       # get Splash and the model, configure OpenCode (~37 GB download)
 ~/models/Qwen4-35B-A3B/serve.sh      # start the local server on port 8080
 opencode                             # pick "Splash (local)" → Qwen4 35B-A3B
+scripts/setup-qwen4-35b-a3b.sh pi    # optional: also configure pi (~/.pi/agent/models.json)
 ```
 
 This uses [Splash](https://github.com/incoai/splash), pinned to one release and checked against its checksum. It needs an M3 or newer and macOS 26.4 or newer; the settings were sized on a 48 GB Mac. Run single steps with `scripts/setup-qwen4-35b-a3b.sh <step>`; the script header lists them. Measure speed with `scripts/setup-qwen4-35b-a3b.sh bench`.
@@ -39,6 +40,7 @@ Two Inkling fallbacks run on llama.cpp. `scripts/setup-inkling-2-mini-llamacpp.s
 - [project/2026-11-20-inkling-2-mini-on-apple-silicon.md](project/2026-11-20-inkling-2-mini-on-apple-silicon.md): what we learned setting up Inkling 2 Mini, with every measurement
 - [project/2026-11-30-splash-trial.md](project/2026-11-30-splash-trial.md): why Splash is the default, with its speed and quality measurements
 - [project/2026-12-04-qwen4-splash-trial.md](project/2026-12-04-qwen4-splash-trial.md): Qwen4 35B-A3B against Inkling 2 Mini on Splash, with speed by context length
+- [project/2026-12-05-pi-with-qwen4.md](project/2026-12-05-pi-with-qwen4.md): running Qwen4 from pi, and what the server accepts
 - [scripts/](scripts/): setup, serve and inspection tools
 
 ## Traps

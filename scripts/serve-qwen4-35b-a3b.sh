@@ -1,6 +1,7 @@
 #!/bin/zsh
 # Serves Qwen4 35B-A3B with Splash over an OpenAI-compatible API for OpenCode
-# (provider "splash", model qwen4-35b-a3b, in ~/.config/opencode/opencode.json).
+# and pi (provider "splash", model qwen4-35b-a3b, in ~/.config/opencode/opencode.json
+# and ~/.pi/agent/models.json).
 #
 # Set up by scripts/setup-qwen4-35b-a3b.sh; measurements are in
 # project/2026-12-04-qwen4-splash-trial.md. In short:
@@ -21,7 +22,7 @@
 #
 # Override with env vars, e.g. CTX=131072 ./serve.sh; MMPROJ= (empty) serves
 # text only. Extra arguments go to `splash serve`. Keep the context limit in the
-# OpenCode config in sync with CTX.
+# OpenCode and pi configs in sync with CTX.
 
 SPLASH_DIR=${SPLASH_DIR:-$HOME/models/runtimes/splash-1.7.6}
 MODELS_DIR=${MODELS_DIR:-$HOME/models/Qwen4-35B-A3B}
