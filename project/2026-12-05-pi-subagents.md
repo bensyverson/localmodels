@@ -20,8 +20,9 @@ All against the live server (`serve-qwen4-35b-a3b.sh`, Splash 1.7.6, port 8080),
 
 - **Single dispatch:** "use the subagent tool with agent 'scout'..." → scout child read README.md, parent relayed a correct one-sentence summary.
 - **Parallel dispatch:** two scouts at once (README models + count of setup scripts) → both correct; **13.2 s wall** for the whole run (`time pi -p ...`). Small read-only tasks stay fast even though the server serves one request at a time at full context (serve script header) — the children's requests are short and queue behind the parent's.
+- **Chain dispatch** via the `/scout-and-plan` preset (scout → planner, `{previous}` handoff): plan for adding a `--no-vision` flag to `serve-qwen4-35b-a3b.sh`, **1m49s wall**. Correct on the mechanics — and qualitatively right: the planner verified the scout's claims against the files (the script is zsh, `MMPROJ=` already implements text-only), kept the change to one file, and flagged the setup script's vision assumption as out of scope instead of widening the job.
 
-Not tested: chain mode, long/agentic children, parallel fan-out at real task size (the 50 KB/task output cap applies; full detail in tool results).
+Not tested: long/agentic children, parallel fan-out at real task size (the 50 KB/task output cap applies; full detail in tool results).
 
 ## Server behavior notes
 
