@@ -10,9 +10,9 @@
 #   No step, or "all", runs: check runtime download serve opencode verify
 #
 # Steps are idempotent; FORCE=1 redoes finished work. Paths and knobs are env
-# vars (see Config). verify and bench use a Splash already on PORT, and start
-# one otherwise; they refuse a Splash of another version. Fallbacks on llama.cpp: setup-inkling-2-mini-llamacpp.sh and
-# setup-inkling-2-mini-from-source.sh.
+# vars (see Config). verify and bench use a Splash already on PORT if it runs the
+# pinned release and serves this model, and start one otherwise. Fallbacks on
+# llama.cpp: setup-inkling-2-mini-llamacpp.sh and setup-inkling-2-mini-from-source.sh.
 # Background and measurements: project/2026-11-30-splash-trial.md
 
 set -euo pipefail
@@ -45,129 +45,30 @@ DRAFT=$MODELS_DIR/dflash2
 SERVE_SCRIPT=$REPO_ROOT/scripts/serve-inkling-2-mini.sh
 URL=http://127.0.0.1:$PORT
 
-# shellcheck source=scripts/inkling-common.sh
-. "$REPO_ROOT/scripts/inkling-common.sh"
+# shellcheck source=scripts/common.sh
+. "$REPO_ROOT/scripts/common.sh"
+# shellcheck source=scripts/splash-common.sh
+. "$REPO_ROOT/scripts/splash-common.sh"
 
 # --- Helpers -----------------------------------------------------------------
 
-sha256() { shasum -a 256 "$1" | awk '{print $1}'; }
-
-SERVER_PID=""
-stop_own_server() {
-  [ -z "$SERVER_PID" ] || stop_server "$SERVER_PID"
-  SERVER_PID=""
-}
-trap stop_own_server EXIT
-
-# Fails unless the server listening on PORT runs the pinned release, so a result
-# is never credited to a version that was not tested.
-require_pinned_server() {
-  local pid engine
-  engine=$(cd "$RUNTIME_DIR" 2>/dev/null && pwd -P)/engine/splash
-  for pid in $(lsof -nP -t -iTCP:"$PORT" -sTCP:LISTEN); do
-    ps -o command= -p "$pid" | grep -qF -- "--binary $engine " && return
-  done
-  die "the Splash on port $PORT is not $VERSION from $RUNTIME_DIR; stop it first"
-}
-
-# Uses the Splash on PORT, or starts one that is stopped when the script exits.
-ensure_server() {
-  local logf="$MODELS_DIR/logs/splash-$1.log"
-  case $(server_engine "$URL") in
-    splash)
-      require_pinned_server
-      echo "using the Splash already on port $PORT"
-      return
-      ;;
-    llama) die "a llama-server is on port $PORT; stop it first, or set PORT" ;;
-  esac
-  require_no_server
-  mkdir -p "$MODELS_DIR/logs"
-  SPLASH_DIR=$RUNTIME_LINK MODELS_DIR=$MODELS_DIR MODEL=$MODEL MMPROJ=$MMPROJ DRAFT=$DRAFT CTX=$CTX PORT=$PORT \
-    "$SERVE_SCRIPT" >"$logf" 2>&1 &
+# Called by ensure_server (splash-common.sh).
+start_server() {
+  SPLASH_DIR=$RUNTIME_DIR MODELS_DIR=$MODELS_DIR MODEL=$MODEL MMPROJ=$MMPROJ DRAFT=$DRAFT CTX=$CTX PORT=$PORT \
+    "$SERVE_SCRIPT" >"$1" 2>&1 &
   SERVER_PID=$!
-  for _ in $(seq 1 300); do
-    curl -sf "$URL/ready" >/dev/null && return
-    kill -0 "$SERVER_PID" 2>/dev/null || break
-    sleep 1
-  done
-  die "Splash did not become ready (see $logf)"
 }
 
 # --- Steps -------------------------------------------------------------------
 
-step_check() {
-  log "Checking prerequisites"
-  [ "$(uname -s)" = Darwin ] && [ "$(uname -m)" = arm64 ] || die "this targets Apple Silicon macOS"
-  need curl "ships with macOS"
-  need shasum "ships with macOS"
-  need uvx "brew install uv"
-  need python3 "brew install python"
-  command -v opencode >/dev/null || echo "note: opencode not found (brew install opencode); the config is written anyway"
-  local os chip
-  os=$(sw_vers -productVersion)
-  [ "$(printf '%s\n%s\n' "$MIN_MACOS" "$os" | sort -V | head -1)" = "$MIN_MACOS" ] ||
-    die "Splash needs macOS $MIN_MACOS or newer (this is $os)"
-  chip=$(sysctl -n machdep.cpu.brand_string)
-  case $chip in
-    "Apple M1"* | "Apple M2"*) die "Splash needs an M3 or newer (this is an $chip)" ;;
-  esac
-  local mem_gb=$(($(sysctl -n hw.memsize) / 1024 / 1024 / 1024))
-  echo "$chip, macOS $os, ${mem_gb} GB"
-  [ "$mem_gb" -ge 48 ] || echo "warning: defaults were sized on a 48 GB Mac; lower CTX and MAX_MEMORY on smaller machines"
-}
+step_check() { splash_check; }
 
-step_runtime() {
-  log "Installing Splash $VERSION into $RUNTIME_DIR"
-  if [ "$FORCE" != 1 ] && [ -x "$RUNTIME_DIR/engine/splash" ] &&
-    [ "$(cat "$RUNTIME_DIR/.sha256" 2>/dev/null)" = "$ASSET_SHA256" ]; then
-    echo "have $RUNTIME_DIR"
-  else
-    [ ! -d "$RUNTIME_DIR" ] || require_no_server # never replace a runtime in use
-    mkdir -p "$RUNTIMES_DIR"
-    local tmp got
-    tmp=$(mktemp -d "$RUNTIMES_DIR/.download.XXXXXX")
-    curl -fsSL -o "$tmp/$ASSET" "https://github.com/incoai/splash/releases/download/$VERSION/$ASSET"
-    got=$(sha256 "$tmp/$ASSET")
-    if [ "$got" != "$ASSET_SHA256" ]; then
-      rm -rf "$tmp"
-      die "checksum mismatch for $ASSET: got $got"
-    fi
-    mkdir "$tmp/x"
-    tar -xzf "$tmp/$ASSET" -C "$tmp/x"
-    # The archive holds one folder with engine/, python/, install/ and server/.
-    local engine inner
-    engine=$(find "$tmp/x" -maxdepth 3 -type f -path '*/engine/splash' | head -1)
-    [ -n "$engine" ] || { rm -rf "$tmp"; die "no engine/splash in $ASSET"; }
-    inner=$(dirname "$(dirname "$engine")")
-    echo "$ASSET_SHA256" >"$inner/.sha256"
-    rm -rf "$RUNTIME_DIR"
-    mv "$inner" "$RUNTIME_DIR"
-    rm -rf "$tmp"
-  fi
-  ln -sfn "$RUNTIME_DIR" "$RUNTIME_LINK"
-  cat "$RUNTIME_LINK/release.json"
-}
+step_runtime() { splash_runtime; }
 
 step_download() {
   # The model and projector are the ones the llama.cpp route serves.
   MODELS_DIR=$MODELS_DIR FORCE=$FORCE "$REPO_ROOT/scripts/setup-inkling-2-mini-llamacpp.sh" download
-  log "Downloading the drafter $DRAFT_REPO at ${DRAFT_REV:0:8}"
-  # A drafter already on disk is kept if its weights have the pinned checksum.
-  if [ "$FORCE" != 1 ] && [ -s "$DRAFT/config.json" ] && [ -s "$DRAFT/model.safetensors" ] &&
-    [ "$(sha256 "$DRAFT/model.safetensors")" = "$DRAFT_SHA256" ]; then
-    echo "have $DRAFT"
-    return
-  fi
-  uvx --from 'huggingface_hub[hf_xet]' hf download "$DRAFT_REPO" config.json model.safetensors README.md \
-    --revision "$DRAFT_REV" --local-dir "$DRAFT"
-  local got
-  got=$(sha256 "$DRAFT/model.safetensors")
-  if [ "$got" != "$DRAFT_SHA256" ]; then
-    rm -f "$DRAFT/model.safetensors" # or the serve script would load it
-    die "checksum mismatch for the drafter: got $got"
-  fi
-  rm -rf "$DRAFT/.cache"
+  splash_drafter
 }
 
 step_serve() {
@@ -185,13 +86,13 @@ step_opencode() {
 
 step_verify() {
   log "Verifying the server answers a chat and an image request, using the drafter"
-  ensure_server verify
-  check_server "$URL" drafted || die "verify failed (see $MODELS_DIR/logs/)"
+  ensure_server verify inkling-2-mini
+  check_server "$URL" inkling-2-mini drafted || die "verify failed (see $MODELS_DIR/logs/)"
 }
 
 step_bench() {
   log "Benchmarking Splash on port $PORT"
-  ensure_server bench
+  ensure_server bench inkling-2-mini
   python3 "$REPO_ROOT/scripts/bench-inkling-2-mini-engines.py" --url "$URL" --label "splash-$VERSION"
 }
 

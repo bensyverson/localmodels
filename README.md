@@ -12,7 +12,17 @@ You need an Apple Silicon Mac, [Homebrew](https://brew.sh), and:
 brew install uv opencode
 ```
 
-## Quick start: Inkling 2 Mini
+## Quick start: Qwen4 35B-A3B (the default)
+
+```sh
+scripts/setup-qwen4-35b-a3b.sh       # get Splash and the model, configure OpenCode (~37 GB download)
+~/models/Qwen4-35B-A3B/serve.sh      # start the local server on port 8080
+opencode                             # pick "Splash (local)" → Qwen4 35B-A3B
+```
+
+This uses [Splash](https://github.com/incoai/splash), pinned to one release and checked against its checksum. It needs an M3 or newer and macOS 26.4 or newer; the settings were sized on a 48 GB Mac. Run single steps with `scripts/setup-qwen4-35b-a3b.sh <step>`; the script header lists them. Measure speed with `scripts/setup-qwen4-35b-a3b.sh bench`.
+
+## Inkling 2 Mini (the previous default)
 
 ```sh
 scripts/setup-inkling-2-mini.sh      # get Splash and the model, configure OpenCode (~5 min, 19 GB download)
@@ -20,13 +30,9 @@ scripts/setup-inkling-2-mini.sh      # get Splash and the model, configure OpenC
 opencode                             # pick "Splash (local)" → Inkling 2 Mini
 ```
 
-This uses [Splash](https://github.com/incoai/splash), pinned to one release and checked against its checksum. It needs an M3 or newer and macOS 26.4 or newer. Run single steps with `scripts/setup-inkling-2-mini.sh <step>`; the script header lists them. Measure speed with:
+Both models use port 8080, so only one server runs at a time: stop one (`pkill -f 'server\.server'`) before starting the other. Inkling keeps its own Splash release, so setting up one never changes the other.
 
-```sh
-scripts/setup-inkling-2-mini.sh bench
-```
-
-Two fallbacks run on llama.cpp. `scripts/setup-inkling-2-mini-llamacpp.sh` uses Unsloth's prebuilt llama.cpp (slower; serve with `~/models/Inkling-2-Mini/serve-llamacpp.sh`, same port, so stop Splash first, and pick "llama.cpp (local)"). To avoid third-party binaries, `scripts/setup-inkling-2-mini-from-source.sh` builds llama.cpp yourself and converts the model to run on it (~30 min, needs `brew install cmake`). Its quality is slightly lower; the findings doc has the numbers.
+Two Inkling fallbacks run on llama.cpp. `scripts/setup-inkling-2-mini-llamacpp.sh` uses Unsloth's prebuilt llama.cpp (slower; serve with `~/models/Inkling-2-Mini/serve-llamacpp.sh` and pick "llama.cpp (local)"). To avoid third-party binaries, `scripts/setup-inkling-2-mini-from-source.sh` builds llama.cpp yourself and converts the model to run on it (~30 min, needs `brew install cmake`). Its quality is slightly lower; the findings doc has the numbers.
 
 ## Docs
 

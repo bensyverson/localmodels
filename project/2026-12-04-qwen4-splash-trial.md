@@ -2,7 +2,7 @@
 
 2026-12-04. Trial on the 48 GB M5 Pro (20-core GPU), following the plan in `2026-12-03-qwen4-35b-a3b-as-inkling-replacement.md`. Job task `SGVXng`.
 
-**Outcome:** Qwen4 was faster than Inkling at every context length we tried: 1.4–1.8x faster generating and 1.8–2.8x faster reading prompts. The gap widens with context. Both fit in the same 28 GB cap at 256k. On our smoke tests it did as well as Inkling or better: 29 of 30 code tasks against 28, and 6 of 6 OpenCode runs each, finished in 42% less total time (71 s against 122 s; no faster on the bugfix task). **Qwen4 is a viable replacement; switching the default is a separate decision** (see *Decision*). Neither server was left running.
+**Outcome:** Qwen4 was faster than Inkling at every context length we tried: 1.4–1.8x faster generating and 1.8–2.8x faster reading prompts. The gap widens with context. Both fit in the same 28 GB cap at 256k. On our smoke tests it did as well as Inkling or better: 29 of 30 code tasks against 28, and 6 of 6 OpenCode runs each, finished in 42% less total time (71 s against 122 s; no faster on the bugfix task). **Qwen4 is a viable replacement, and was adopted as the default route the same day** (`scripts/setup-qwen4-35b-a3b.sh`, `serve-qwen4-35b-a3b.sh`, model `splash/qwen4-35b-a3b`, port 8080). Inkling 2 Mini's routes remain. Neither server was left running.
 
 > Corrected 2026-12-04, after review: this first said the OpenCode runs finished "in about half the time". By the table they took 42% less time in total, and the bugfix task was a tie.
 
@@ -84,7 +84,7 @@ Qwen4 meets the bar for replacing Inkling as the default on this machine. It is 
 - **We haven't used it for real yet:** no long agentic sessions, no concurrent requests, no work near 1M context.
 - **Switching takes work:** setup and serve scripts for Qwen4, an OpenCode provider entry, and pinning Splash 1.7.6. That would also move Inkling's route to 1.7.6, or keep two runtimes.
 
-Whether and when to switch is the user's call; see the report for this session.
+> Decided 2026-12-04: the user chose to switch. The default route is `scripts/setup-qwen4-35b-a3b.sh`, with the same limits as this trial. It installs Splash 1.7.6 into its own folder, so Inkling's route keeps 1.7.4 and its `splash` link. Moving Inkling to 1.7.6 is in `backlog.md`.
 
 ## How to reproduce
 

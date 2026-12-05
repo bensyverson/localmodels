@@ -50,8 +50,8 @@ MODEL=$MODELS_DIR/$HF_FILE
 MMPROJ=$MODELS_DIR/$HF_MMPROJ
 SERVE_SCRIPT=$REPO_ROOT/scripts/serve-inkling-2-mini-llamacpp.sh
 
-# shellcheck source=scripts/inkling-common.sh
-. "$REPO_ROOT/scripts/inkling-common.sh"
+# shellcheck source=scripts/common.sh
+. "$REPO_ROOT/scripts/common.sh"
 
 # --- Steps -------------------------------------------------------------------
 
@@ -155,7 +155,7 @@ step_verify() {
       fi
       ;;
   esac
-  check_server "$url" || ok=0
+  check_server "$url" inkling-2-mini || ok=0
   [ -z "$pid" ] || stop_server "$pid"
   [ "$ok" = 1 ] || die "verify failed; is the server running with --mmproj $MMPROJ?"
 }

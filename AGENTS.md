@@ -2,16 +2,16 @@ IMPORTANT: As you implement features, keep the documentation in `project/` and t
 
 ## Overview
 
-Scripts and findings for running open-weight LLMs locally on Apple Silicon Macs with Splash or llama.cpp, mainly as backends for OpenCode. Each model gets a bash setup script in `scripts/` made of idempotent steps (runtime or build, download, quantize, configure, verify, evaluate, bench) and a dated findings doc in `project/`. Inkling 2 Mini has three routes: the default runs a pinned Splash release; `-llamacpp` (Unsloth's prebuilt llama.cpp) and `-from-source` (builds llama.cpp and re-quantizes) are the fallbacks. There is no library or test suite; scripts are verified by running them end to end into scratch directories (`MODELS_DIR`, `RUNTIMES_DIR`, `LLAMA_DIR`, `OPENCODE_CONFIG` env vars). Builds are cheap (~3 min for llama.cpp) but model work is not: a download is ~18 GB and quantize plus evaluate take ~20 min of exclusive GPU time, so never run two GPU-heavy jobs, or one alongside a running model server (Splash or `llama-server`), at once.
+Scripts and findings for running open-weight LLMs locally on Apple Silicon Macs with Splash or llama.cpp, mainly as backends for OpenCode. Each model gets a bash setup script in `scripts/` made of idempotent steps (runtime or build, download, quantize, configure, verify, evaluate, bench) and a dated findings doc in `project/`. The default model is Qwen4 35B-A3B on a pinned Splash release. Inkling 2 Mini, the previous default, has three routes: Splash, `-llamacpp` (Unsloth's prebuilt llama.cpp) and `-from-source` (builds llama.cpp and re-quantizes). Both models serve on port 8080, one at a time. There is no library or test suite; scripts are verified by running them end to end into scratch directories (`MODELS_DIR`, `RUNTIMES_DIR`, `LLAMA_DIR`, `OPENCODE_CONFIG` env vars). Builds are cheap (~3 min for llama.cpp) but model work is not: a download is 18–37 GB and quantize plus evaluate take ~20 min of exclusive GPU time, so never run two GPU-heavy jobs, or one alongside a running model server (Splash or `llama-server`), at once.
 
 ## Documentation
 
 - [README.md](README.md): what the repo is, install, quick start
-- [project/](project/): dated findings and decisions; the current ones are `2026-11-30-splash-trial.md` (default route) and `2026-11-20-inkling-2-mini-on-apple-silicon.md` (llama.cpp routes)
-- [scripts/setup-inkling-2-mini.sh](scripts/setup-inkling-2-mini.sh): default setup on Splash; its header lists the steps and env vars
-- [scripts/serve-inkling-2-mini.sh](scripts/serve-inkling-2-mini.sh): the server launcher OpenCode talks to
+- [project/](project/): dated findings and decisions; the current ones are `2026-12-04-qwen4-splash-trial.md` (default model), `2026-11-30-splash-trial.md` (Inkling on Splash) and `2026-11-20-inkling-2-mini-on-apple-silicon.md` (Inkling's llama.cpp routes)
+- [scripts/setup-qwen4-35b-a3b.sh](scripts/setup-qwen4-35b-a3b.sh) and [serve-qwen4-35b-a3b.sh](scripts/serve-qwen4-35b-a3b.sh): default setup and server, Qwen4 35B-A3B on Splash; the setup header lists the steps and env vars
+- [scripts/setup-inkling-2-mini.sh](scripts/setup-inkling-2-mini.sh) and [serve-inkling-2-mini.sh](scripts/serve-inkling-2-mini.sh): Inkling 2 Mini on Splash
 - [scripts/setup-inkling-2-mini-llamacpp.sh](scripts/setup-inkling-2-mini-llamacpp.sh) and [serve-inkling-2-mini-llamacpp.sh](scripts/serve-inkling-2-mini-llamacpp.sh): fallback on Unsloth's llama.cpp
-- [scripts/inkling-common.sh](scripts/inkling-common.sh): helpers the setup scripts share
+- [scripts/common.sh](scripts/common.sh) and [splash-common.sh](scripts/splash-common.sh): helpers the setup scripts share, for any engine and for Splash
 - [scripts/bench-inkling-2-mini-engines.py](scripts/bench-inkling-2-mini-engines.py) and [check-inkling-2-mini-agreement.py](scripts/check-inkling-2-mini-agreement.py): compare engines' speed and output
 - [scripts/opencode-task-trial.py](scripts/opencode-task-trial.py): runs small agentic coding tasks through OpenCode and checks the results, to compare models end to end
 - [scripts/setup-inkling-2-mini-from-source.sh](scripts/setup-inkling-2-mini-from-source.sh) and [serve-inkling-2-mini-from-source.sh](scripts/serve-inkling-2-mini-from-source.sh): fallback route with no third-party binaries

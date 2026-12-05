@@ -4,6 +4,8 @@
 
 **Outcome:** [Splash](https://github.com/incoai/splash) 1.7.4, with its DFlash2 drafter and our existing model file, generated about 3–4x faster on short prompts (2–3x in the depth suite) and read long prompts 4–6x faster than our setup, and its output matched ours as closely as ours matches itself. **Adopted the same day as the default route** (`scripts/setup-inkling-2-mini.sh`, `serve-inkling-2-mini.sh`, OpenCode provider `splash`, port 8080); the llama.cpp routes are the fallbacks. In the tables below, "our setup" and "llama-server" mean what is now `-llamacpp`.
 
+> Superseded as the default on 2026-12-04: the default model is now Qwen4 35B-A3B on Splash 1.7.6 (`2026-12-04-qwen4-splash-trial.md`). This route, Inkling 2 Mini on Splash 1.7.4, remains as an alternative.
+
 ## What we ran
 
 - Splash: release tarball `splash-1.7.4-arm64-macos26.tar.gz` (sha256 `189dd9fc…1b33`), unpacked into `~/models/runtimes/splash-1.7.4/`. Ad-hoc signed, not notarized, like Unsloth's build.

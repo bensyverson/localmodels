@@ -1,16 +1,17 @@
-# Shared by the Inkling 2 Mini setup scripts; source it, don't run it.
+# Shared by the model setup scripts, whatever the engine; source it, don't run it.
+# Splash-specific steps are in splash-common.sh.
 # shellcheck shell=bash
 
 log() { printf '\n==> %s\n' "$*"; }
 die() { printf 'error: %s\n' "$*" >&2; exit 1; }
 need() { command -v "$1" >/dev/null 2>&1 || die "missing $1 ($2)"; }
 
-# Process patterns of every engine that holds, or is about to hold, the model on
+# Process patterns of every engine that holds, or is about to hold, a model on
 # the GPU. Splash's launcher prepares the model before it execs the server.
-INKLING_SERVERS='llama-server|engine/splash|install/launcher\.py serve'
+MODEL_SERVERS='llama-server|engine/splash|install/launcher\.py serve'
 
 require_no_server() {
-  if pgrep -f "$INKLING_SERVERS" >/dev/null; then
+  if pgrep -f "$MODEL_SERVERS" >/dev/null; then
     die "a model server is running; stop it first (pkill -f 'llama-server|server\.server')"
   fi
 }
@@ -39,10 +40,10 @@ stop_server() {
   done
 }
 
-# Prints a chat request that asks for the color of a solid red 64x64 PNG.
+# Prints a chat request to model $1 that asks for the color of a solid red 64x64 PNG.
 image_request() {
   python3 -I -c '
-import base64, json, struct, zlib
+import base64, json, struct, sys, zlib
 w = h = 64
 def chunk(kind, data):
     return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
@@ -50,10 +51,10 @@ rows = b"".join(b"\x00" + b"\xff\x00\x00" * w for _ in range(h))
 png = (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0))
        + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b""))
 url = "data:image/png;base64," + base64.b64encode(png).decode()
-print(json.dumps({"model": "inkling-2-mini", "max_tokens": 1500, "messages": [{"role": "user", "content": [
+print(json.dumps({"model": sys.argv[1], "max_tokens": 1500, "messages": [{"role": "user", "content": [
     {"type": "text", "text": "What color is this image? Answer in one word."},
     {"type": "image_url", "image_url": {"url": url}}]}]}))
-'
+' "$1"
 }
 
 # Reads a chat completion on stdin, prints the answer and speed, and fails on an
@@ -80,15 +81,15 @@ if drafted and not t.get("draft_n"):
 ' "${1:-}" "${2:-}"
 }
 
-# Sends the text and image checks to the server at URL $1; $2 is passed to
-# check_reply as its drafted flag. Prints the answers.
+# Sends the text and image checks to model $2 on the server at URL $1; $3 is
+# passed to check_reply as its drafted flag. Prints the answers.
 check_server() {
   local reply image_reply
   reply=$(curl -s "$1/v1/chat/completions" -H 'Content-Type: application/json' \
-    -d '{"model":"inkling-2-mini","messages":[{"role":"user","content":"Write a Python one-liner that reverses a string s."}],"max_tokens":1500}')
-  image_reply=$(image_request | curl -s "$1/v1/chat/completions" \
+    -d '{"model":"'"$2"'","messages":[{"role":"user","content":"Write a Python one-liner that reverses a string s."}],"max_tokens":1500}')
+  image_reply=$(image_request "$2" | curl -s "$1/v1/chat/completions" \
     -H 'Content-Type: application/json' --data-binary @-)
-  printf '%s' "$reply" | check_reply "" "${2:-}" || return 1
+  printf '%s' "$reply" | check_reply "" "${3:-}" || return 1
   echo "image check:"
   printf '%s' "$image_reply" | check_reply red
 }

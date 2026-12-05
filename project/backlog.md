@@ -37,3 +37,7 @@ On Unsloth's runtime, 512k projects to 40.3 GB (ubatch 256), over the ~38.3 GB M
 ## 2026-11-20 Image input on the from-source route
 
 The default route serves Unsloth's `mmproj-F16.gguf` for image input (findings doc, finding 11); the from-source fallback still serves text only. Parked because we haven't checked whether the llama.cpp commit that script pins has an `inkling2v` encoder in `tools/mtmd`, and the fallback exists for running without third-party binaries, not for full features. Un-park if the fallback becomes the main route, or once upstream mtmd supports `inkling2v`. Then download the projector in its `download` step, pass `--mmproj` in its serve script, and add the image check from the default `verify`.
+
+## 2026-12-04 Move Inkling 2 Mini to Splash 1.7.6
+
+Qwen4, the default since 2026-12-04, needs Splash 1.7.6. Inkling's route keeps 1.7.4 and its `splash` link, so two releases sit side by side (about 0.5 GB). Parked because upgrading Inkling would mean re-running its bench and `check-inkling-2-mini-agreement.py` for a route that is no longer the default. Un-park if Inkling becomes the default again, if a Splash fix it needs lands after 1.7.4, or when we prune old runtimes. Then bump `VERSION` and `ASSET_SHA256` in `setup-inkling-2-mini.sh` and re-measure.
