@@ -17,6 +17,7 @@
 # The download is ~37 GB. Its Splash release sits in its own folder, so it does
 # not move the Inkling 2 Mini route (setup-inkling-2-mini.sh), which keeps its own.
 # Background and measurements: project/2026-12-04-qwen4-splash-trial.md
+# and project/2026-12-07-splash-1.7.8-looped-qwen4-review.md
 
 set -euo pipefail
 
@@ -34,9 +35,9 @@ FORCE=${FORCE:-0}
 # Pinned release, model and drafter. Bump deliberately, then re-run bench and
 # scripts/opencode-task-trial.py. The serve script names the same release, and
 # the check step fails if the two disagree.
-VERSION=1.7.6
+VERSION=1.7.8
 ASSET=splash-$VERSION-arm64-macos26.tar.gz
-ASSET_SHA256=c46573ebf623a2a7e54c9a1a8b676783bdca6a9ff013a47cf26743f75ef93765
+ASSET_SHA256=6d92a0fdf7b4347e19290519750496b11f365ee4033ed5fdb457a72dc63fa1c2
 MIN_MACOS=26.4
 MODEL_REPO=unsloth/Qwen4-35B-A3B-GGUF
 MODEL_REV=85a51187d937d87d799be9a10fa30732ee31432c

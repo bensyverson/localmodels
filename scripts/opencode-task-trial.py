@@ -18,6 +18,7 @@ Tasks:
   merge    write merge_intervals() in merge.py plus unittest tests, and run them
   bugfix   fix the planted bug in stats.py so the shipped tests pass
   feature  add a --reverse flag to a two-module CLI, with a test
+  planner  implement a dependency scheduler with priority, ties and retries
 
 A smoke test of tool use, not a quality score: one run per task.
 """
@@ -163,6 +164,56 @@ class T(unittest.TestCase):
             main([f.name, "-n", "2", "--reverse"])
         os.unlink(f.name)
         self.assertEqual(out.getvalue().split("\\n")[:2], ["1 z", "2 y"])
+""",
+        },
+    },
+    "planner": {
+        "files": {},
+        "prompt": "Create planner.py with two functions. plan_steps(tasks, done, running=()) "
+                  "returns the ids ready to start now: not in done or running, and every dep in "
+                  "done. tasks is a list of dicts with id, deps (a list of ids) and priority (an "
+                  "int); sort ready ids by priority descending, ties by the task's position in the "
+                  "list. run_all(tasks, execute) runs ready tasks one at a time: it calls "
+                  "execute(task), which returns True for success and False for failure; a task is "
+                  "retried up to 3 attempts total, then marked failed, and tasks that depend on it "
+                  "never run. It returns {id: 'done' or 'failed'} for every task that ran (blocked "
+                  "tasks are omitted). Add unittest tests covering dependency order, priority and "
+                  "tie order, retry success, permanent failure, and a blocked dependent. Run the "
+                  "tests.",
+        "check": {
+            "check_planner.py": """import unittest
+from planner import plan_steps, run_all
+class T(unittest.TestCase):
+    def test_order(self):
+        tasks = [
+            {"id": "a", "deps": [], "priority": 1},
+            {"id": "b", "deps": ["a"], "priority": 9},
+            {"id": "c", "deps": [], "priority": 5},
+            {"id": "d", "deps": ["a"], "priority": 5},
+            {"id": "e", "deps": [], "priority": 5},
+        ]
+        self.assertEqual(plan_steps(tasks, set()), ["c", "e", "a"])
+        self.assertEqual(plan_steps(tasks, {"a"}), ["b", "c", "d", "e"])
+        self.assertEqual(plan_steps(tasks, {"a"}, {"c"}), ["b", "d", "e"])
+    def test_retry_success(self):
+        n = {"n": 0}
+        def execute(task):
+            n["n"] += 1
+            return n["n"] == 2
+        self.assertEqual(run_all([{"id": "x", "deps": [], "priority": 1}], execute), {"x": "done"})
+        self.assertEqual(n["n"], 2)
+    def test_failure_blocks(self):
+        calls = []
+        def execute(task):
+            calls.append(task["id"])
+            return task["id"] != "fail"
+        tasks = [
+            {"id": "fail", "deps": [], "priority": 2},
+            {"id": "ok", "deps": [], "priority": 1},
+            {"id": "child", "deps": ["fail"], "priority": 0},
+        ]
+        self.assertEqual(run_all(tasks, execute), {"fail": "failed", "ok": "done"})
+        self.assertEqual(calls, ["fail", "fail", "fail", "ok"])
 """,
         },
     },

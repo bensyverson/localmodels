@@ -35,7 +35,7 @@ Note `/v1/models` lists efforts `low, high, xhigh` only, but `minimal` and `medi
 
 - **`thinkingFormat: "qwen"`** — pi's auto-detection for this endpoint would pick `openai` (bare `reasoning_effort`), which fails silently here: at the `off` level pi sends no reasoning field, and the server's default keeps thinking on at high — and sending `reasoning_effort: "off"` explicitly is rejected (table above). The qwen format sends `enable_thinking` plus `reasoning_effort`, verified above.
 - **`thinkingLevelMap: {"xhigh": "xhigh"}`** — pi offers off/minimal/low/medium/high to any reasoning model and opts into xhigh and max only through the map. The server accepts minimal/low/medium/high as effort values and turns thinking off through `enable_thinking` (all verified above); xhigh is the model's top effort (its benchmark numbers are at xhigh), so it is mapped. `max` stays hidden: it is not in the model card's effort list, and it was not tested.
-- **No `samplingParams`** — the server already applies Qwen's recommended defaults (temperature 1.0, top-p 0.95, top-k 20; see the serve script header), and pi sends no sampling fields unless configured, so behavior is identical with nothing to keep in sync.
+- **No `samplingParams`** — the server already applies Qwen's recommended defaults (temperature 1.0, top-p 0.95, top-k 20; see the serve script header), and pi sends no sampling fields unless configured, so behavior is identical with nothing to keep in sync. That is Qwen's *thinking-mode* set: at the `off` level the server still uses it, where Qwen publishes temperature 0.7, top-p 0.80 and presence 1.5 for non-thinking. Add `samplingParams` to the model entry if thinking-off quality matters.
 - **The step is optional** (not in `all`), per above.
 
 ## Verification

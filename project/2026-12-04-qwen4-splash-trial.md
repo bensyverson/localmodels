@@ -2,6 +2,8 @@
 
 2026-12-04. Trial on the 48 GB M5 Pro (20-core GPU), following the plan in `2026-12-03-qwen4-35b-a3b-as-inkling-replacement.md`. Job task `SGVXng`.
 
+> Moved to Splash 1.7.8 on 2026-12-07; the 1.7.6 figures below stand. The stock upgrade and the Looped Qwen4 trial are in `2026-12-07-splash-1.7.8-looped-qwen4-review.md`.
+
 **Outcome:** Qwen4 was faster than Inkling at every context length we tried: 1.4–1.8x faster generating and 1.8–2.8x faster reading prompts. The gap widens with context. Both fit in the same 28 GB cap at 256k. On our smoke tests it did as well as Inkling or better: 29 of 30 code tasks against 28, and 6 of 6 OpenCode runs each, finished in 42% less total time (71 s against 122 s; no faster on the bugfix task). **Qwen4 is a viable replacement, and was adopted as the default route the same day** (`scripts/setup-qwen4-35b-a3b.sh`, `serve-qwen4-35b-a3b.sh`, model `splash/qwen4-35b-a3b`, port 8080). Inkling 2 Mini's routes remain. Neither server was left running.
 
 > Corrected 2026-12-04, after review: this first said the OpenCode runs finished "in about half the time". By the table they took 42% less time in total, and the bugfix task was a tie.

@@ -41,11 +41,13 @@ Two Inkling fallbacks run on llama.cpp. `scripts/setup-inkling-2-mini-llamacpp.s
 - [project/2026-11-30-splash-trial.md](project/2026-11-30-splash-trial.md): why Splash is the default, with its speed and quality measurements
 - [project/2026-12-04-qwen4-splash-trial.md](project/2026-12-04-qwen4-splash-trial.md): Qwen4 35B-A3B against Inkling 2 Mini on Splash, with speed by context length
 - [project/2026-12-05-pi-with-qwen4.md](project/2026-12-05-pi-with-qwen4.md): running Qwen4 from pi, and what the server accepts
+- [project/2026-12-07-splash-1.7.8-looped-qwen4-review.md](project/2026-12-07-splash-1.7.8-looped-qwen4-review.md): Splash 1.7.7/1.7.8 changes and the Looped Qwen4 option, against Qwen's guidance
 - [scripts/](scripts/): setup, serve and inspection tools
 
 ## Traps
 
 - **`opencode run` says "Model unavailable" for a model in the project's `opencode.json`** → OpenCode finds the project from `$PWD`, not the working directory; set `PWD` when launching it from a script. (confirmed 2026-12-04)
+- **Splash refuses to start with "already serving" after a killed server** → if the old PID is gone and the port is free, remove `~/Library/Application Support/Splash/runtime/serve-<port>.json`. (confirmed 2026-12-07)
 
 ## Author and license
 
