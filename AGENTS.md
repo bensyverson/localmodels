@@ -14,6 +14,8 @@ Scripts and findings for running open-weight LLMs locally on Apple Silicon Macs 
 - [scripts/common.sh](scripts/common.sh) and [splash-common.sh](scripts/splash-common.sh): helpers the setup scripts share, for any engine and for Splash
 - [scripts/bench-inkling-2-mini-engines.py](scripts/bench-inkling-2-mini-engines.py) and [check-inkling-2-mini-agreement.py](scripts/check-inkling-2-mini-agreement.py): compare engines' speed and output
 - [scripts/bench-concurrent-streams.py](scripts/bench-concurrent-streams.py): per-stream and aggregate tok/s at 1, 2, 3... concurrent streams, `--depth` for long-context prompts — what parallel subagents cost a session
+- [scripts/splash-decode-rate.py](scripts/splash-decode-rate.py): Splash's tokens per GPU second, for comparing speed on a busy machine
+- [scripts/probe-code-task.py](scripts/probe-code-task.py): repeats one bench code task, to tell a flaky prompt from a regression
 - [scripts/opencode-task-trial.py](scripts/opencode-task-trial.py): runs small agentic coding tasks through OpenCode and checks the results, to compare models end to end
 - [scripts/setup-inkling-2-mini-from-source.sh](scripts/setup-inkling-2-mini-from-source.sh) and [serve-inkling-2-mini-from-source.sh](scripts/serve-inkling-2-mini-from-source.sh): fallback route with no third-party binaries
 - [scripts/opencode-add-provider.py](scripts/opencode-add-provider.py): merges a local model into an OpenCode config

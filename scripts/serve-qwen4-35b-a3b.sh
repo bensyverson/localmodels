@@ -5,8 +5,8 @@
 #
 # Set up by scripts/setup-qwen4-35b-a3b.sh; measurements are in
 # project/2026-12-04-qwen4-splash-trial.md (1.7.6) and
-# project/2026-12-07-splash-1.7.8-looped-qwen4-review.md (1.7.8). In short:
-# - Splash 1.7.8 drafts tokens with RadixArk's DFlash2 draft, on Unsloth's
+# project/2026-12-10-splash-1.8.0-upgrade.md (1.8.0). In short:
+# - Splash 1.8.0 drafts tokens with Inco's DFlash2 draft, on Unsloth's
 #   UD-Q4_K_M GGUF (a folder of two parts) and its BF16 vision projector.
 # - The GGUF's second part is the 11.5 GB n-gram table, which Splash streams from
 #   the SSD through a small RAM cache (--ple-memory auto); the routed experts
@@ -29,11 +29,11 @@
 # text only. Extra arguments go to `splash serve`. Keep the context limit in the
 # OpenCode and pi configs in sync with CTX.
 
-SPLASH_DIR=${SPLASH_DIR:-$HOME/models/runtimes/splash-1.7.8}
+SPLASH_DIR=${SPLASH_DIR:-$HOME/models/runtimes/splash-1.8.0}
 MODELS_DIR=${MODELS_DIR:-$HOME/models/Qwen4-35B-A3B}
 MODEL=${MODEL:-$MODELS_DIR/UD-Q4_K_M}
 MMPROJ=${MMPROJ-$MODELS_DIR/mmproj-BF16.gguf}
-DRAFT=${DRAFT:-$MODELS_DIR/dflash2}
+DRAFT=${DRAFT:-$MODELS_DIR/dflash2-incoai}
 LOOP_ADAPTER=${LOOP_ADAPTER:-}
 CTX=${CTX:-262144}
 MAX_MEMORY=${MAX_MEMORY:-28G}

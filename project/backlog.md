@@ -40,7 +40,7 @@ The default route serves Unsloth's `mmproj-F16.gguf` for image input (findings d
 
 ## 2026-12-04 Move Inkling 2 Mini off Splash 1.7.4
 
-Qwen4, the default since 2026-12-04, moved to Splash 1.7.8 on 2026-12-07. Inkling's route keeps 1.7.4 and its `splash` link, and the old 1.7.6 Qwen runtime is still installed as a fallback, so three releases sit side by side. Parked because upgrading Inkling would mean re-running its bench and `check-inkling-2-mini-agreement.py` for a route that is no longer the default. Un-park if Inkling becomes the default again, if a Splash fix it needs lands after 1.7.4, or when we prune old runtimes. Then bump `VERSION` and `ASSET_SHA256` in `setup-inkling-2-mini.sh` and re-measure.
+Qwen4, the default since 2026-12-04, moved to Splash 1.8.0 on 2026-12-10. Inkling's route keeps 1.7.4 and its `splash` link, and the old 1.7.6 and 1.7.8 Qwen runtimes are still installed, so four releases sit side by side. 1.8.0 makes Inkling 2 honor thinking budgets, which is a reason to un-park if that route is used again. Parked because upgrading Inkling would mean re-running its bench and `check-inkling-2-mini-agreement.py` for a route that is no longer the default. Un-park if Inkling becomes the default again, if a Splash fix it needs lands after 1.7.4, or when we prune old runtimes. Then bump `VERSION` and `ASSET_SHA256` in `setup-inkling-2-mini.sh` and re-measure.
 
 ## 2026-12-07 Looped Qwen4 as a default option
 

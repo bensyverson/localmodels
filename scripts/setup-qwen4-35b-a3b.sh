@@ -2,7 +2,7 @@
 # Sets up Qwen4 35B-A3B for OpenCode (and optionally pi, see the pi step) on an
 # Apple Silicon Mac using Splash, the default route. Downloads a pinned,
 # checksum-verified Splash release, Unsloth's GGUF and vision projector at a
-# pinned revision, and RadixArk's DFlash2 drafter, links the serve script and
+# pinned revision, and Inco's DFlash2 drafter, links the serve script and
 # adds the model to OpenCode's "splash" provider.
 #
 # Usage: scripts/setup-qwen4-35b-a3b.sh [step ...]
@@ -17,7 +17,7 @@
 # The download is ~37 GB. Its Splash release sits in its own folder, so it does
 # not move the Inkling 2 Mini route (setup-inkling-2-mini.sh), which keeps its own.
 # Background and measurements: project/2026-12-04-qwen4-splash-trial.md
-# and project/2026-12-07-splash-1.7.8-looped-qwen4-review.md
+# and project/2026-12-10-splash-1.8.0-upgrade.md
 
 set -euo pipefail
 
@@ -35,9 +35,9 @@ FORCE=${FORCE:-0}
 # Pinned release, model and drafter. Bump deliberately, then re-run bench and
 # scripts/opencode-task-trial.py. The serve script names the same release, and
 # the check step fails if the two disagree.
-VERSION=1.7.8
+VERSION=1.8.0
 ASSET=splash-$VERSION-arm64-macos26.tar.gz
-ASSET_SHA256=6d92a0fdf7b4347e19290519750496b11f365ee4033ed5fdb457a72dc63fa1c2
+ASSET_SHA256=b7c16546f663a8ba40270951248db0ee7c72ec482f644fa574cac30e80a9255a
 MIN_MACOS=26.4
 MODEL_REPO=unsloth/Qwen4-35B-A3B-GGUF
 MODEL_REV=85a51187d937d87d799be9a10fa30732ee31432c
@@ -47,15 +47,15 @@ MODEL_FILES=("$QUANT/Qwen4-35B-A3B-$QUANT-00001-of-00002.gguf" "$QUANT/Qwen4-35B
 MODEL_SHA256S=(e726deb276e49404c7f4c9f9b095755f658504fc7a2debd81c23f50be45f7d76
   419b93856e79a6f2338160d98d3b6b75042c57786af92c3010405b7b808dc4b4
   db3ccef727493272bd338ca87a3e186caaf5fe442118de1c561f7e07ac15a70e)
-DRAFT_REPO=RadixArk/Qwen4-35B-A3B-Dflash2
-DRAFT_REV=cb9d9b21871526620506c9a6fb4d3f5ffff1bdc7
-DRAFT_SHA256=50dd263ecee4e8e8ec26c1a7c3d3b9630450305483c35cad2f4b60cb7ad3dc9d
+DRAFT_REPO=incoai/Qwen4-35B-A3B-DFlash2
+DRAFT_REV=c5a9152602aa9af9165e518f1df3aa09688217fe
+DRAFT_SHA256=9b707b7f542bedc150929ccaa303f1d9a86214d9ea8dabdb24f09189373881a1
 
 RUNTIME_DIR=$RUNTIMES_DIR/splash-$VERSION
 RUNTIME_LINK="" # the serve script names RUNTIME_DIR itself
 MODEL=$MODELS_DIR/$QUANT
 MMPROJ=$MODELS_DIR/mmproj-BF16.gguf
-DRAFT=$MODELS_DIR/dflash2
+DRAFT=$MODELS_DIR/dflash2-incoai
 SERVED=qwen4-35b-a3b
 SERVE_SCRIPT=$REPO_ROOT/scripts/serve-qwen4-35b-a3b.sh
 URL=http://127.0.0.1:$PORT
@@ -96,9 +96,11 @@ check_model_file() {
 
 step_check() {
   splash_check
-  # The serve script names the release itself, so the two must agree.
+  # The serve script names the release and drafter itself, so the two must agree.
   grep -qF "runtimes/splash-$VERSION}" "$SERVE_SCRIPT" ||
     die "$SERVE_SCRIPT does not default to Splash $VERSION; bump both together"
+  grep -qF "\$MODELS_DIR/${DRAFT##*/}}" "$SERVE_SCRIPT" ||
+    die "$SERVE_SCRIPT does not default to the drafter in ${DRAFT##*/}; change both together"
 }
 
 step_runtime() { splash_runtime; }
