@@ -19,6 +19,7 @@ Scripts and findings for running open-weight LLMs locally on Apple Silicon Macs 
 - [scripts/opencode-task-trial.py](scripts/opencode-task-trial.py): runs small agentic coding tasks through OpenCode and checks the results, to compare models end to end
 - [scripts/setup-inkling-2-mini-from-source.sh](scripts/setup-inkling-2-mini-from-source.sh) and [serve-inkling-2-mini-from-source.sh](scripts/serve-inkling-2-mini-from-source.sh): fallback route with no third-party binaries
 - [scripts/opencode-add-provider.py](scripts/opencode-add-provider.py): merges a local model into an OpenCode config
+- [ledger/](ledger/README.md), [scripts/pi-run.sh](scripts/pi-run.sh) and [scripts/pi-ledger.py](scripts/pi-ledger.py): one row per pi run (wall time, tokens, tool calls, thinking level, kind, outcome, notes); `pi-run.sh` launches a run and writes its row as `pending`, `pi-ledger.py judge` fills the judgment, `pending` must print nothing at a handoff
 - [scripts/pi-add-provider.py](scripts/pi-add-provider.py): merges a local model into pi's models.json
 - [scripts/gguf-inspect.py](scripts/gguf-inspect.py): prints a GGUF's metadata and tensor-type census
 

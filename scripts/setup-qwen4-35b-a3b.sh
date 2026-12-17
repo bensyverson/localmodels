@@ -16,8 +16,9 @@
 # the pinned release and serves this model, and start one otherwise.
 # The download is ~37 GB. Its Splash release sits in its own folder, so it does
 # not move the Inkling 2 Mini route (setup-inkling-2-mini.sh), which keeps its own.
-# Background and measurements: project/2026-12-04-qwen4-splash-trial.md
-# and project/2026-12-10-splash-1.8.0-upgrade.md
+# Background and measurements: project/2026-12-04-qwen4-splash-trial.md,
+# project/2026-12-10-splash-1.8.0-upgrade.md and
+# project/2026-12-16-splash-1.8.2-upgrade.md
 
 set -euo pipefail
 
@@ -29,15 +30,16 @@ RUNTIMES_DIR=${RUNTIMES_DIR:-$HOME/models/runtimes}
 OPENCODE_CONFIG=${OPENCODE_CONFIG:-$HOME/.config/opencode/opencode.json}
 PI_CONFIG=${PI_CONFIG:-$HOME/.pi/agent/models.json}
 CTX=${CTX:-262144} # must match the serve script's CTX
+OUTPUT=${OUTPUT:-65536} # max reply tokens written to the OpenCode and pi entries
 PORT=${PORT:-8080}
 FORCE=${FORCE:-0}
 
 # Pinned release, model and drafter. Bump deliberately, then re-run bench and
 # scripts/opencode-task-trial.py. The serve script names the same release, and
 # the check step fails if the two disagree.
-VERSION=1.8.0
+VERSION=1.8.2
 ASSET=splash-$VERSION-arm64-macos26.tar.gz
-ASSET_SHA256=b7c16546f663a8ba40270951248db0ee7c72ec482f644fa574cac30e80a9255a
+ASSET_SHA256=8c4c9fa83cec4aebeaea3a4e2a2d393b8c47b720511ccd51a563008aac50ecbd
 MIN_MACOS=26.4
 MODEL_REPO=unsloth/Qwen4-35B-A3B-GGUF
 MODEL_REV=85a51187d937d87d799be9a10fa30732ee31432c
@@ -135,7 +137,7 @@ step_serve() {
 step_opencode() {
   log "Adding $SERVED to the splash provider in $OPENCODE_CONFIG"
   python3 -I "$REPO_ROOT/scripts/opencode-add-provider.py" "$OPENCODE_CONFIG" splash \
-    "$URL/v1" "$SERVED" "Qwen4 35B-A3B (Splash, $((CTX / 1024))k)" "$CTX" --image \
+    "$URL/v1" "$SERVED" "Qwen4 35B-A3B (Splash, $((CTX / 1024))k)" "$CTX" "$OUTPUT" --image \
     --provider-name "Splash (local)"
 }
 
@@ -145,7 +147,7 @@ step_opencode() {
 step_pi() {
   log "Adding $SERVED to the splash provider in $PI_CONFIG"
   python3 -I "$REPO_ROOT/scripts/pi-add-provider.py" "$PI_CONFIG" splash \
-    "$URL/v1" "$SERVED" "Qwen4 35B-A3B (Splash, $((CTX / 1024))k)" "$CTX" 16384 \
+    "$URL/v1" "$SERVED" "Qwen4 35B-A3B (Splash, $((CTX / 1024))k)" "$CTX" "$OUTPUT" \
     --image --reasoning --provider-name "Splash (local)" \
     --thinking-format qwen --thinking-levels '{"xhigh": "xhigh"}'
 }

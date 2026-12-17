@@ -43,6 +43,8 @@ Two Inkling fallbacks run on llama.cpp. `scripts/setup-inkling-2-mini-llamacpp.s
 - [project/2026-12-05-pi-with-qwen4.md](project/2026-12-05-pi-with-qwen4.md): running Qwen4 from pi, and what the server accepts
 - [project/2026-12-07-splash-1.7.8-looped-qwen4-review.md](project/2026-12-07-splash-1.7.8-looped-qwen4-review.md): Splash 1.7.7/1.7.8 changes and the Looped Qwen4 option, against Qwen's guidance
 - [project/2026-12-10-splash-1.8.0-upgrade.md](project/2026-12-10-splash-1.8.0-upgrade.md): the move to Splash 1.8.0 and Inco's drafter, and how to go back
+- [project/2026-12-16-splash-1.8.2-upgrade.md](project/2026-12-16-splash-1.8.2-upgrade.md): the move to Splash 1.8.2, paired benches and the concurrency checks
+- [project/2026-12-16-dankattn-qwen4-review.md](project/2026-12-16-dankattn-qwen4-review.md): desk review of DankAttn Qwen4 W4 against our Splash route
 - [scripts/](scripts/): setup, serve and inspection tools
 
 ## Traps
